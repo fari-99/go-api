@@ -1,0 +1,33 @@
+# Hospital invoice service: the `api` (Gin server) and the `pdfinvoices`
+# operator CLI (migrate, hash-password, verify-storage) in one image.
+# Build from the repository root: docker build -f Dockerfile.pdfinvoices .
+FROM golang:1.24-alpine AS build
+# go.mod pins a newer Go; the toolchain is fetched at build time, never at runtime.
+ENV GOTOOLCHAIN=auto CGO_ENABLED=0
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/servers/main \
+ && go build -trimpath -ldflags="-s -w" -o /out/pdfinvoices ./cmd/pdfinvoices
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata \
+ && addgroup -g 10001 pdfdata \
+ && adduser -D -H -u 10001 -G pdfdata api \
+ && mkdir -p /data/pdf \
+ && chown api:pdfdata /data/pdf \
+ && chmod 0750 /data/pdf
+WORKDIR /app
+COPY --from=build /out/ /app/
+COPY migrations /app/migrations
+COPY modules/configs/rbac_model.conf /app/modules/configs/rbac_model.conf
+ENV PDF_STORAGE_ROOT=/data/pdf \
+    MIGRATIONS_PATH=/app/migrations \
+    RBAC_MODEL_PATH=/app/modules/configs/rbac_model.conf \
+    GO_API_PORT=8080 \
+    GIN_MODE=release
+# Files are written 0640 / directories 0750: readable by the worker (group pdfdata).
+USER api:pdfdata
+EXPOSE 8080
+CMD ["/app/api"]

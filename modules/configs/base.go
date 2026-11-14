@@ -20,15 +20,30 @@ type DI struct {
 	Telegram      *tgbotapi.BotAPI
 }
 
+// DIInit opens the shared connections. Postgres and the session Redis are
+// always needed; every outside connection belongs to a module and is opened
+// only when that module is listed in ENABLED_MODULES (PRD Appendix B.3), so
+// the api starts without Elasticsearch, email or legacy queue settings.
 func DIInit() *DI {
 	di := &DI{
-		DB:            DatabaseBase(MySQLType).GetMysqlConnection(true),
-		ElasticSearch: GetElasticSearch(),
-		EmailDialler:  GetEmail(),
-		RedisSession:  GetRedis(REDIS_SESSION_PREFIX),
-		RedisCache:    GetRedisCache(),
-		Queue:         rabbitmq.NewBaseQueue("", ""),
-		// Telegram:      GetTelegram(), // TODO: create new bot, old one deprecated
+		DB:           DatabaseBase(PostgresType).GetPostgresConnection(true),
+		RedisSession: GetRedis(REDIS_SESSION_PREFIX),
+	}
+
+	if ModuleEnabled("elasticsearch") {
+		di.ElasticSearch = GetElasticSearch()
+	}
+
+	if ModuleEnabled("emails") {
+		di.EmailDialler = GetEmail()
+	}
+
+	if ModuleEnabled("redis_cache") {
+		di.RedisCache = GetRedisCache()
+	}
+
+	if ModuleEnabled("rabbitmq_legacy") {
+		di.Queue = rabbitmq.NewBaseQueue("", "")
 	}
 
 	return di
@@ -41,10 +56,6 @@ func (di *DI) CloseDI() {
 	}
 
 	if di.RedisSession != nil {
-		di.RedisSession.Close()
-	}
-
-	if di.RedisCache != nil {
 		di.RedisSession.Close()
 	}
 

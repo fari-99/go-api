@@ -3,6 +3,7 @@ package configs
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -28,9 +29,10 @@ func GetPermissionInstance() *casbin.Enforcer {
 		return permissionInstance.enforcer
 	}
 
-	db := DatabaseBase(MySQLType).GetMysqlConnection(true)
+	// Postgres only (PRD §12); policies are seeded by SQL migration 0004.
+	db := DatabaseBase(PostgresType).GetPostgresConnection(true)
 	if db == nil {
-		panic(errors.New("permission enforcer: mysql connection unavailable"))
+		panic(errors.New("permission enforcer: postgres connection unavailable"))
 	}
 
 	sqlDB, err := db.DB()
@@ -38,12 +40,17 @@ func GetPermissionInstance() *casbin.Enforcer {
 		panic(err)
 	}
 
-	adapterSQL, err := sqladapter.NewAdapter(sqlDB, "mysql", "api_rule_access")
+	adapterSQL, err := sqladapter.NewAdapter(sqlDB, "postgres", "api_rule_access")
 	if err != nil {
 		panic(err)
 	}
 
-	enforcer, err := casbin.NewEnforcer("./modules/configs/rbac_model.conf", adapterSQL)
+	modelPath := os.Getenv("RBAC_MODEL_PATH")
+	if modelPath == "" {
+		modelPath = "./modules/configs/rbac_model.conf"
+	}
+
+	enforcer, err := casbin.NewEnforcer(modelPath, adapterSQL)
 	if err != nil {
 		panic(err)
 	}

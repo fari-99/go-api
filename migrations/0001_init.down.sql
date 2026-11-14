@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS alerts;
+DROP TABLE IF EXISTS config_history;
+DROP TABLE IF EXISTS field_wordings;
+DROP TABLE IF EXISTS invoice_field_audit;
+DROP TABLE IF EXISTS invoice_status_history;
+DROP TABLE IF EXISTS invoice_pages;
+ALTER TABLE IF EXISTS invoices DROP CONSTRAINT IF EXISTS invoices_current_document_fk;
+DROP TABLE IF EXISTS documents;
+DROP TABLE IF EXISTS invoices;
+DROP TABLE IF EXISTS api_rule_access;
+DROP TABLE IF EXISTS user_portals;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS hospitals;
+DROP TABLE IF EXISTS app_settings;

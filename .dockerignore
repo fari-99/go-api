@@ -1,0 +1,7 @@
+.git
+.idea
+storages
+tmp
+*.exe
+/main
+.env

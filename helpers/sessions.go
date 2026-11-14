@@ -51,6 +51,27 @@ type SessionUserData struct {
 	Roles        string                 `json:"roles"`
 	TwoFaEnabled bool                   `json:"two_fa_enabled"`
 	TwoFaModels  *models.TwoAuthsModels `json:"two_fa_models,omitempty"`
+
+	// Account sessions (PRD §11.2): which account table the session belongs to
+	// ("office" = users, "portal" = user_portals), the account's hospital for
+	// portal accounts, and the login time for the absolute session limit.
+	UserType           string    `json:"user_type,omitempty"`
+	HospitalID         uint64    `json:"hospital_id,omitempty"`
+	FullName           string    `json:"full_name,omitempty"`
+	MustChangePassword bool      `json:"must_change_password,omitempty"`
+	LoginAt            time.Time `json:"login_at,omitempty"`
+}
+
+// AccountSessionKey namespaces an account's sessions by user type and account
+// id, not by username: the same username may exist in both account tables.
+func AccountSessionKey(userType string, accountID uint64) string {
+	return fmt.Sprintf("%s:%d", userType, accountID)
+}
+
+// EndAllSessions removes every session of an account. Used by password resets,
+// role changes and deactivation, so they take effect immediately.
+func EndAllSessions(ctx context.Context, accountKey string) error {
+	return DeleteAllSession(ctx, accountKey, "")
 }
 
 type SessionRedisData struct {
@@ -208,7 +229,9 @@ func setRedisSession(ctx context.Context, username string, data SessionData) err
 		AccessExpiredAt:  data.Token.AccessExpiredAt,
 		RefreshExpiredAt: data.Token.RefreshExpiredAt,
 	}
-	if userDetails != nil {
+	if account, ok := data.UserDetails.(SessionUserData); ok {
+		sessionRedisData.UserDetails = account
+	} else if userDetails != nil {
 		sessionRedisData.UserDetails = SessionUserData{
 			ID:           userDetails.ID,
 			Username:     userDetails.Username,
