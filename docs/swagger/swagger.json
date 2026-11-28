@@ -155,7 +155,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by (default name)",
+                        "description": "Order by: id, code, name, complete_name, parent_id, level_id, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc (default name)",
                         "name": "order_by",
                         "in": "query"
                     }
@@ -249,7 +249,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by (default name)",
+                        "description": "Order by: id, name, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc (default name)",
                         "name": "order_by",
                         "in": "query"
                     }
@@ -694,7 +694,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by",
+                        "description": "Order by: id, notification_type, action, subject, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc",
                         "name": "order_by",
                         "in": "query"
                     },
@@ -1183,7 +1183,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by",
+                        "description": "Order by: id, role_type, role_name, created_at, updated_at [asc|desc]. Unknown values use created_at desc",
                         "name": "order_by",
                         "in": "query"
                     }
@@ -1445,7 +1445,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by",
+                        "description": "Order by: id, user_id, name, created_at, updated_at [asc|desc]. Unknown values use created_at desc",
                         "name": "order_by",
                         "in": "query"
                     }
@@ -2052,7 +2052,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order by",
+                        "description": "Order by: id, username, email, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc",
                         "name": "order_by",
                         "in": "query"
                     },
@@ -3461,6 +3461,10 @@
                 },
                 "password": {
                     "type": "string"
+                },
+                "remember_me": {
+                    "description": "RememberMe issues a refresh token; without it the session ends when the access token expires",
+                    "type": "boolean"
                 }
             }
         },

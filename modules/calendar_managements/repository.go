@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 
@@ -36,7 +37,7 @@ func (r repository) GetDetail(ctx *gin.Context, id string) (models.CalendarManag
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.CalendarManagements{}, true, nil
 	} else if err != nil {
-		return models.CalendarManagements{}, false, err
+		return models.CalendarManagements{}, false, helpers.DBError(err)
 	}
 
 	return calendarManagement, false, nil
@@ -50,13 +51,13 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListFilter) ([]model
 		DB: db,
 		Paging: &paginator.Paging{
 			Page:    filter.Page,
-			OrderBy: []string{filter.OrderBy},
+			OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 			Limit:   filter.Limit,
 			ShowSQL: false,
 		},
 	}, &calendarManagements)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return calendarManagements, page, nil
@@ -66,7 +67,7 @@ func (r repository) Create(ctx *gin.Context, calendarManagement models.CalendarM
 	db := r.DB
 	err := db.Create(&calendarManagement).Error
 	if err != nil {
-		return models.CalendarManagements{}, err
+		return models.CalendarManagements{}, helpers.DBError(err)
 	}
 
 	return calendarManagement, nil
@@ -75,7 +76,7 @@ func (r repository) Create(ctx *gin.Context, calendarManagement models.CalendarM
 func (r repository) Update(ctx *gin.Context, calendarManagement models.CalendarManagements) (models.CalendarManagements, error) {
 	db := r.DB
 	err := db.Save(&calendarManagement).Error
-	return calendarManagement, err
+	return calendarManagement, helpers.DBError(err)
 }
 
 func (r repository) Delete(ctx *gin.Context, id string) error {
@@ -88,5 +89,5 @@ func (r repository) Delete(ctx *gin.Context, id string) error {
 
 	db := r.DB
 	err = db.Delete(&calendarManagement, id).Error
-	return err
+	return helpers.DBError(err)
 }

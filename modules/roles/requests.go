@@ -12,6 +12,10 @@ type RequestListFilter struct {
 	OrderBy string `json:"order_by"`
 }
 
+// orderByColumns are the only columns a client may sort the list by (order_by).
+// Anything else falls back to helpers.DefaultOrderBy. Never add secrets (e.g. password).
+var orderByColumns = []string{"id", "role_type", "role_name", "created_at", "updated_at"}
+
 type RequestRole struct {
 	RoleType int8   `json:"role_type"`
 	RoleName string `json:"role_name"`

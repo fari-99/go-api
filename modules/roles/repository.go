@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 
@@ -36,7 +37,7 @@ func (r repository) GetDetail(ctx *gin.Context, id string) (*models.Roles, bool,
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &model, false, nil
@@ -50,13 +51,13 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListFilter) ([]model
 		DB: db,
 		Paging: &paginator.Paging{
 			Page:    filter.Page,
-			OrderBy: []string{filter.OrderBy},
+			OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 			Limit:   filter.Limit,
 			ShowSQL: false,
 		},
 	}, &roleModels)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return roleModels, page, nil
@@ -66,7 +67,7 @@ func (r repository) Create(ctx *gin.Context, model models.Roles) (*models.Roles,
 	db := r.DB
 	err := db.Create(&model).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return &model, nil
@@ -75,7 +76,7 @@ func (r repository) Create(ctx *gin.Context, model models.Roles) (*models.Roles,
 func (r repository) Update(ctx *gin.Context, model models.Roles) (*models.Roles, error) {
 	db := r.DB
 	err := db.Save(&model).Error
-	return &model, err
+	return &model, helpers.DBError(err)
 }
 
 func (r repository) Delete(ctx *gin.Context, id string) error {
@@ -88,5 +89,5 @@ func (r repository) Delete(ctx *gin.Context, id string) error {
 
 	db := r.DB
 	err = db.Where("id = ?", id).Delete(&model).Error
-	return err
+	return helpers.DBError(err)
 }

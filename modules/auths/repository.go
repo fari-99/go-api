@@ -34,6 +34,8 @@ func (r repository) AuthenticatePassword(ctx *gin.Context, input RequestAuthUser
 	err := db.Where(&models.Users{Email: input.Email}).Find(&customerModel).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
+	} else if err != nil {
+		return nil, false, helpers.DBError(err)
 	}
 
 	err = helpers.PasswordAuth(customerModel.Password, input.Password)

@@ -16,6 +16,10 @@ type RequestListUsers struct {
 	Search  string `json:"search"`
 }
 
+// orderByColumns are the only columns a client may sort the list by (order_by).
+// Anything else falls back to helpers.DefaultOrderBy. Never add secrets (e.g. password).
+var orderByColumns = []string{"id", "username", "email", "status", "created_at", "updated_at"}
+
 type RequestUpdateUser struct {
 	Username    string `json:"username"`
 	Email       string `json:"email"`

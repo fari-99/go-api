@@ -36,3 +36,9 @@ When creating a new module, ensure you follow these conventions:
 2. Define `registrator.go` to handle routing and dependency injection.
 3. Separate logic into `controller.go`, `service.go`, and `repository.go` if applicable.
 4. Document any new environment variables in `.env.example`.
+5. Follow the [SQL injection rules](../README.md#-sql-injection-protection):
+   - Bind every value with `?`.
+   - Pass `order_by` through `helpers.SafeOrderBy` with an allowlist.
+   - Return `helpers.DBError(err)` instead of raw database errors.
+
+   `tests/copy_modules` already follows these rules, so start from it.

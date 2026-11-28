@@ -20,7 +20,7 @@ type controller struct {
 // @Param        code  query  string  false  "Code"
 // @Param        name  query  string  false  "Name"
 // @Param        order  query  string  false  "asc|desc"
-// @Param        order_by  query  string  false  "Order by (default name)"
+// @Param        order_by  query  string  false  "Order by: id, code, name, complete_name, parent_id, level_id, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc (default name)"
 // @Success      200  {object}  helpers.Response
 // @Failure      400  {object}  helpers.Response
 // @Router       /locations/ [get]
@@ -254,7 +254,7 @@ func (c controller) DeleteAction(ctx *gin.Context) {
 // @Security     BearerAuth
 // @Param        name  query  string  false  "Name"
 // @Param        order  query  string  false  "asc|desc"
-// @Param        order_by  query  string  false  "Order by (default name)"
+// @Param        order_by  query  string  false  "Order by: id, name, status, created_at, updated_at [asc|desc]. Unknown values use created_at desc (default name)"
 // @Success      200  {object}  helpers.Response
 // @Failure      400  {object}  helpers.Response
 // @Router       /locations/levels/ [get]

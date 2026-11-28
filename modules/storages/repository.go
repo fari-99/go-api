@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"go-api/constant"
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 
@@ -34,7 +35,7 @@ func (r repository) GetDetail(ctx *gin.Context, storageID uint64) (*models.Stora
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &storageModel, false, nil
@@ -48,7 +49,7 @@ func (r repository) Create(ctx *gin.Context, storageModels []models.Storages) ([
 		err := tx.Create(&storageModel).Error
 		if err != nil {
 			tx.Rollback()
-			return nil, err
+			return nil, helpers.DBError(err)
 		}
 
 		savedModels = append(savedModels, storageModel)
@@ -72,7 +73,7 @@ func (r repository) GetList(ctx *gin.Context, createdBy uint64, page, limit int)
 		},
 	}, &storageModels)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return storageModels, result, nil

@@ -12,6 +12,10 @@ type RequestListFilter struct {
 	OrderBy string `json:"order_by"`
 }
 
+// orderByColumns are the only columns a client may sort the list by (order_by).
+// Anything else falls back to helpers.DefaultOrderBy. Never add secrets (e.g. password).
+var orderByColumns = []string{"id", "country_id", "dates", "status", "created_at", "updated_at"}
+
 type CreateCalendarManagementRequest struct {
 	CountryID    uint64    `json:"country_id"`
 	Date         time.Time `json:"date"`

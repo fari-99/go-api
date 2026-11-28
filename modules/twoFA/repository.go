@@ -6,6 +6,7 @@ import (
 	gohelper "github.com/fari-99/go-helper"
 
 	"go-api/constant"
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 	"go-api/modules/users"
@@ -49,7 +50,7 @@ func (r repository) GetDetails(ctx *gin.Context, userID uint64) (*models.TwoAuth
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &twoAuthModel, false, nil
@@ -61,7 +62,7 @@ func (r repository) GetTotpDetails(ctx *gin.Context, userID uint64) (*models.Two
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &twoAuthModel, false, nil
@@ -76,7 +77,7 @@ func (r repository) GetUserDetails(ctx *gin.Context, userID uint64) (*models.Use
 func (r repository) CreateTotp(ctx *gin.Context, twoAuthModel models.TwoAuths) (models.TwoAuths, error) {
 	err := r.DB.Create(&twoAuthModel).Error
 	if err != nil {
-		return models.TwoAuths{}, err
+		return models.TwoAuths{}, helpers.DBError(err)
 	}
 
 	return twoAuthModel, nil
@@ -103,19 +104,21 @@ func (r repository) UserEnabledTotp(ctx *gin.Context, userID uint64, isEnabled b
 		Where("id = ?", userID).
 		Update("two_fa_enabled", isEnabled).Error
 	if errDB != nil {
-		return errDB
+		return helpers.DBError(errDB)
 	}
 
 	if !isEnabled {
 		var twoFaModel models.TwoAuths
 		errDB = dbTx.Where("user_id = ?", userID).First(&twoFaModel).Error
-		if errDB != nil {
-			return errDB
+		if errors.Is(errDB, gorm.ErrRecordNotFound) {
+			return errors.New("2FA record not found")
+		} else if errDB != nil {
+			return helpers.DBError(errDB)
 		}
 
 		errDB = dbTx.Delete(&twoFaModel).Error
 		if errDB != nil {
-			return errDB
+			return helpers.DBError(errDB)
 		}
 	}
 
@@ -129,7 +132,7 @@ func (r repository) GetAllRecoveryCode(ctx *gin.Context, userID uint64) ([]model
 	var recoveryCodes []models.TwoAuthRecoveries
 	err := db.Where(&models.TwoAuthRecoveries{UserID: models.IDType(userID), Status: constant.StatusActive}).Find(&recoveryCodes).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return recoveryCodes, nil
@@ -141,14 +144,16 @@ func (r repository) CreateRecoveryCode(ctx *gin.Context, userID uint64) ([]strin
 	var oldRecoveryCodeModels []models.TwoAuthRecoveries
 	err := tx.Where(&models.TwoAuthRecoveries{UserID: models.IDType(userID), Status: constant.StatusActive}).Find(&oldRecoveryCodeModels).Error
 	if err != nil {
-		return nil, err
+		tx.Rollback()
+		return nil, helpers.DBError(err)
 	}
 
 	for _, oldRecoveryCodeModel := range oldRecoveryCodeModels {
 		oldRecoveryCodeModel.Status = constant.StatusNonActive
 		err = tx.Save(&oldRecoveryCodeModel).Error
 		if err != nil {
-			return nil, err
+			tx.Rollback()
+			return nil, helpers.DBError(err)
 		}
 	}
 
@@ -163,7 +168,7 @@ func (r repository) CreateRecoveryCode(ctx *gin.Context, userID uint64) ([]strin
 		err = tx.Create(&model).Error
 		if err != nil {
 			tx.Rollback()
-			return nil, err
+			return nil, helpers.DBError(err)
 		}
 
 		code = append(code, model.Code)
@@ -181,13 +186,15 @@ func (r repository) ValidateRecoveryCode(ctx *gin.Context, recoveryCode string, 
 		UserID: models.IDType(userID),
 		Code:   recoveryCode,
 	}).First(&recoveryCodeModel).Error
-	if err != nil {
-		return false, err
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, helpers.DBError(err)
 	}
 
 	err = db.Delete(&recoveryCodeModel).Error
 	if err != nil {
-		return false, err
+		return false, helpers.DBError(err)
 	}
 
 	return true, nil
@@ -201,12 +208,12 @@ func (r repository) DeleteAllRecoveryCodes(ctx *gin.Context, userID uint64) erro
 		UserID: models.IDType(userID),
 	}).Find(&recoveryCodeModels).Error
 	if err != nil {
-		return err
+		return helpers.DBError(err)
 	}
 
 	err = db.Delete(&recoveryCodeModels).Error
 	if err != nil {
-		return err
+		return helpers.DBError(err)
 	}
 
 	return nil
@@ -225,7 +232,7 @@ func (r repository) GetOtpDetails(ctx *gin.Context, userID uint64, senderType st
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &twoAuthModel, false, nil
@@ -246,12 +253,13 @@ func (r repository) CreateOtpRecord(ctx *gin.Context, userID uint64, senderType 
 		Status:   constant.StatusActive,
 	}
 
-	return db.Create(&model).Error
+	return helpers.DBError(db.Create(&model).Error)
 }
 
 func (r repository) DeleteOtpRecord(ctx *gin.Context, userID uint64, senderType string) error {
 	db := r.DB.WithContext(ctx)
 
-	return db.Where("user_id = ? AND type = ? AND send_type = ?", userID, "otp", senderType).
+	err := db.Where("user_id = ? AND type = ? AND send_type = ?", userID, "otp", senderType).
 		Delete(&models.TwoAuths{}).Error
+	return helpers.DBError(err)
 }
