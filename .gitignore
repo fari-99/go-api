@@ -14,3 +14,5 @@ node_modules/
 /main
 test.go
 publish-test
+
+CLAUDE.md

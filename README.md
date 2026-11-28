@@ -150,6 +150,7 @@ OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 | calendar_managements | id, country_id, dates, status, created_at, updated_at |
 | locations | id, code, name, complete_name, parent_id, level_id, status, created_at, updated_at (direction in `order`) |
 | location levels | id, name, status, created_at, updated_at (direction in `order`) |
+| file_managements, storages | none: always `id desc`, and `order_by` is not read |
 
 ### 3. Never return raw database errors
 Driver errors name tables, columns and SQL fragments, and an attacker can use that to refine an injection. Handle the expected case first, then hand everything else to `helpers.DBError`. It logs the real error with the caller's file and line, and returns `failed to run query on database`:

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"go-api/constant"
+	"go-api/helpers"
 	"go-api/helpers/activitylog"
 	"go-api/modules/configs"
 	"go-api/modules/models"
@@ -56,7 +57,7 @@ func (r repository) GetStorage(ctx context.Context, storageID uint64) (*models.S
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &storageModel, false, nil
@@ -68,7 +69,7 @@ func (r repository) GetDetail(ctx context.Context, fileManagementID uint64) (*mo
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &fileManagement, false, nil
@@ -97,7 +98,7 @@ func (r repository) GetList(ctx context.Context, filter ListFilter) ([]models.Fi
 		},
 	}, &fileManagements)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return fileManagements, result, nil
@@ -109,7 +110,7 @@ func (r repository) GetMetas(ctx context.Context, fileManagementID uint64) ([]mo
 		Where("file_management_id = ?", fileManagementID).
 		Order("id asc").
 		Find(&metas).Error
-	return metas, err
+	return metas, helpers.DBError(err)
 }
 
 func (r repository) GetActive(ctx context.Context, createdBy, storageID uint64, action string) ([]models.FileManagements, error) {
@@ -118,7 +119,7 @@ func (r repository) GetActive(ctx context.Context, createdBy, storageID uint64, 
 		Where("created_by = ? AND storage_id = ? AND action = ? AND status IN ?", createdBy, storageID, action, activeStatuses).
 		Order("id asc").
 		Find(&fileManagements).Error
-	return fileManagements, err
+	return fileManagements, helpers.DBError(err)
 }
 
 func (r repository) CountActive(ctx context.Context, createdBy uint64) (int64, error) {
@@ -126,13 +127,13 @@ func (r repository) CountActive(ctx context.Context, createdBy uint64) (int64, e
 	err := r.DB.WithContext(ctx).Model(&models.FileManagements{}).
 		Where("created_by = ? AND status IN ?", createdBy, activeStatuses).
 		Count(&total).Error
-	return total, err
+	return total, helpers.DBError(err)
 }
 
 func (r repository) Create(ctx context.Context, fileManagement *models.FileManagements, metas []models.FileManagementMeta, actorID uint64) error {
-	return r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
+	return txError(r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(fileManagement).Error; err != nil {
-			return err
+			return helpers.DBError(err)
 		}
 
 		for i := range metas {
@@ -140,36 +141,45 @@ func (r repository) Create(ctx context.Context, fileManagement *models.FileManag
 		}
 
 		return upsertMetas(tx, metas)
-	})
+	}))
 }
 
 func (r repository) Transition(ctx context.Context, fileManagementID uint64, from int8, updates map[string]interface{}, metas []models.FileManagementMeta, actorID uint64) error {
-	return r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
+	return txError(r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&models.FileManagements{Base: models.Base{ID: models.IDType(fileManagementID)}}).
 			Where("status = ?", from).
 			Updates(updates)
 		if result.Error != nil {
-			return result.Error
+			return helpers.DBError(result.Error)
 		} else if result.RowsAffected == 0 {
 			return ErrTransitionLost
 		}
 
 		return upsertMetas(tx, metas)
-	})
+	}))
 }
 
 func (r repository) Delete(ctx context.Context, fileManagementID uint64, actorID uint64) error {
-	return r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
+	return txError(r.db(ctx, actorID).Transaction(func(tx *gorm.DB) error {
 		result := tx.Where("status IN ?", terminalStatuses).
 			Delete(&models.FileManagements{Base: models.Base{ID: models.IDType(fileManagementID)}})
 		if result.Error != nil {
-			return result.Error
+			return helpers.DBError(result.Error)
 		} else if result.RowsAffected == 0 {
 			return ErrTransitionLost
 		}
 
-		return tx.Where("file_management_id = ?", fileManagementID).Delete(&models.FileManagementMeta{}).Error
-	})
+		return helpers.DBError(tx.Where("file_management_id = ?", fileManagementID).Delete(&models.FileManagementMeta{}).Error)
+	}))
+}
+
+// txError sanitizes what a transaction returns. ErrTransitionLost and errors already passed
+// through helpers.DBError are kept; a raw begin/commit error is logged and replaced.
+func txError(err error) error {
+	if errors.Is(err, ErrTransitionLost) {
+		return err
+	}
+	return helpers.DBError(err)
 }
 
 // upsertMetas inserts metas, overwriting the value of an existing (file_management_id, group, type, key).
@@ -178,10 +188,12 @@ func upsertMetas(tx *gorm.DB, metas []models.FileManagementMeta) error {
 		return nil
 	}
 
-	return tx.Clauses(clause.OnConflict{
+	err := tx.Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: "file_management_id"}, {Name: "group"}, {Name: "type"}, {Name: "key"},
 		},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at", "deleted_at"}),
 	}).Create(&metas).Error
+
+	return helpers.DBError(err)
 }
