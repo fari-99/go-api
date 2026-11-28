@@ -3,6 +3,7 @@ package hasura
 import (
 	"errors"
 
+	"go-api/helpers"
 	"go-api/modules/configs"
 
 	"github.com/gin-gonic/gin"
@@ -29,7 +30,7 @@ func (r repository) GetDetail(ctx *gin.Context, id int64) (interface{}, bool, er
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return model, false, nil

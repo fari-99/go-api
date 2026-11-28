@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"go-api/constant"
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 )
@@ -54,7 +55,7 @@ func (r repository) GetDetail(ctx *gin.Context, id int64) (models.NotificationTe
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.NotificationTemplates{}, true, nil
 	} else if err != nil {
-		return models.NotificationTemplates{}, false, err
+		return models.NotificationTemplates{}, false, helpers.DBError(err)
 	}
 
 	return model, false, nil
@@ -76,13 +77,13 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListFilter) ([]model
 		DB: db,
 		Paging: &paginator.Paging{
 			Page:    filter.Page,
-			OrderBy: []string{filter.OrderBy},
+			OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 			Limit:   filter.Limit,
 			ShowSQL: false,
 		},
 	}, &templateModels)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return templateModels, page, nil
@@ -92,7 +93,7 @@ func (r repository) Create(ctx *gin.Context, model models.NotificationTemplates)
 	db := r.DB.WithContext(ctx)
 	err := db.Create(&model).Error
 	if err != nil {
-		return models.NotificationTemplates{}, err
+		return models.NotificationTemplates{}, helpers.DBError(err)
 	}
 
 	return model, nil
@@ -101,7 +102,7 @@ func (r repository) Create(ctx *gin.Context, model models.NotificationTemplates)
 func (r repository) Update(ctx *gin.Context, model models.NotificationTemplates) (models.NotificationTemplates, error) {
 	db := r.DB.WithContext(ctx)
 	err := db.Save(&model).Error
-	return model, err
+	return model, helpers.DBError(err)
 }
 
 func (r repository) Delete(ctx *gin.Context, id int64) error {
@@ -113,7 +114,7 @@ func (r repository) Delete(ctx *gin.Context, id int64) error {
 	}
 
 	db := r.DB.WithContext(ctx)
-	return db.Delete(&models.NotificationTemplates{}, id).Error
+	return helpers.DBError(db.Delete(&models.NotificationTemplates{}, id).Error)
 }
 
 func (r repository) GetUserWithSocials(ctx *gin.Context, userID int64) (models.Users, bool, error) {
@@ -124,7 +125,7 @@ func (r repository) GetUserWithSocials(ctx *gin.Context, userID int64) (models.U
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.Users{}, true, nil
 	} else if err != nil {
-		return models.Users{}, false, err
+		return models.Users{}, false, helpers.DBError(err)
 	}
 
 	return user, false, nil

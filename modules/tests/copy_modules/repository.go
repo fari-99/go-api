@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go-api/helpers"
 	"go-api/modules/configs"
 
 	paginator "github.com/dmitryburov/gorm-paginator"
@@ -35,7 +36,7 @@ func (r repository) GetDetail(ctx *gin.Context, id int64) (interface{}, bool, er
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return model, false, nil
@@ -49,13 +50,13 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListFilter) ([]inter
 		DB: db,
 		Paging: &paginator.Paging{
 			Page:    filter.Page,
-			OrderBy: []string{filter.OrderBy},
+			OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 			Limit:   filter.Limit,
 			ShowSQL: false,
 		},
 	}, &models)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return models, page, nil
@@ -65,7 +66,7 @@ func (r repository) Create(ctx *gin.Context, model interface{}) (interface{}, er
 	db := r.DB
 	err := db.Create(&model).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return model, nil
@@ -74,7 +75,7 @@ func (r repository) Create(ctx *gin.Context, model interface{}) (interface{}, er
 func (r repository) Update(ctx *gin.Context, model interface{}) (interface{}, error) {
 	db := r.DB
 	err := db.Save(&model).Error
-	return model, err
+	return model, helpers.DBError(err)
 }
 
 func (r repository) Delete(ctx *gin.Context, id int64) error {
@@ -87,5 +88,5 @@ func (r repository) Delete(ctx *gin.Context, id int64) error {
 
 	db := r.DB
 	err = db.Delete(&model, id).Error
-	return err
+	return helpers.DBError(err)
 }

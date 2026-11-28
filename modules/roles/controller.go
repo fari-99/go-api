@@ -69,7 +69,7 @@ func (c controller) CountPermissionsAction(ctx *gin.Context) {
 // @Security     BearerAuth
 // @Param        page  query  int  false  "Page (default 1)"
 // @Param        limit  query  int  false  "Page size (default 10)"
-// @Param        order_by  query  string  false  "Order by"
+// @Param        order_by  query  string  false  "Order by: id, role_type, role_name, created_at, updated_at [asc|desc]. Unknown values use created_at desc"
 // @Success      200  {object}  helpers.Response
 // @Failure      500  {object}  helpers.Response
 // @Router       /roles/ [get]

@@ -13,6 +13,7 @@ import (
 
 	"go-api/constant"
 	"go-api/constant/constant_models"
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 
@@ -54,7 +55,7 @@ func (r repository) ResetPassword(ctx *gin.Context, input ResetPasswordRequest) 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return fmt.Errorf("token either already used or expired")
 	} else if err != nil {
-		return err
+		return helpers.DBError(err)
 	}
 
 	userModel, notFound, err := r.GetDetails(ctx, userCodeModel.UserID.Uint64())
@@ -104,10 +105,10 @@ func (r repository) ForgotPassword(ctx *gin.Context, email string) (userCodes *m
 	var userCodeExists models.UserCodes
 	err = db.Where(&models.UserCodes{UserID: userModel.ID, IsUsed: constant.UserCodesNew}).
 		Where("expired_at > ?", time.Now().Format("2006-01-02 15:04:05")).First(&userCodeExists).Error
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, true, err
-	} else if err == nil {
+	if err == nil {
 		return &userCodeExists, false, nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, helpers.DBError(err)
 	}
 
 	params, _ := json.Marshal(map[string]interface{}{"email": email})
@@ -125,7 +126,7 @@ func (r repository) ForgotPassword(ctx *gin.Context, email string) (userCodes *m
 
 	err = db.Create(&userCode).Error
 	if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	return &userCode, false, nil
@@ -135,7 +136,7 @@ func (r repository) UpdateUser(ctx *gin.Context, userModel models.Users) (*model
 	db := r.DB.WithContext(ctx)
 	err := db.Updates(&userModel).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return &userModel, nil
@@ -145,7 +146,7 @@ func (r repository) GetRoles(ctx *gin.Context) ([]models.Roles, error) {
 	var roles []models.Roles
 	err := r.DB.WithContext(ctx).Find(&roles).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return roles, nil
@@ -157,7 +158,7 @@ func (r repository) GetUserRoleIDs(ctx *gin.Context, userID uint64) ([]uint64, e
 	var userRoles []models.UserRoles
 	err := db.Where(&models.UserRoles{UserID: models.IDType(userID)}).Find(&userRoles).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	roleIDs := make([]uint64, 0, len(userRoles))
@@ -171,7 +172,7 @@ func (r repository) GetUserRoleIDs(ctx *gin.Context, userID uint64) ([]uint64, e
 func (r repository) SetUserRoles(ctx *gin.Context, userID uint64, roleIDs []uint64) error {
 	db := r.DB.WithContext(ctx)
 
-	return db.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where(&models.UserRoles{UserID: models.IDType(userID)}).Delete(&models.UserRoles{}).Error; err != nil {
 			return err
 		}
@@ -185,6 +186,8 @@ func (r repository) SetUserRoles(ctx *gin.Context, userID uint64, roleIDs []uint
 
 		return nil
 	})
+
+	return helpers.DBError(err)
 }
 
 // populateUserRoles fills userModel.Roles with the comma-separated Casbin
@@ -193,7 +196,7 @@ func (r repository) SetUserRoles(ctx *gin.Context, userID uint64, roleIDs []uint
 func (r repository) populateUserRoles(db *gorm.DB, userModel *models.Users) error {
 	var userRoles []models.UserRoles
 	if err := db.Where(&models.UserRoles{UserID: userModel.ID}).Find(&userRoles).Error; err != nil {
-		return err
+		return helpers.DBError(err)
 	} else if len(userRoles) == 0 {
 		return nil
 	}
@@ -205,7 +208,7 @@ func (r repository) populateUserRoles(db *gorm.DB, userModel *models.Users) erro
 
 	var roleModels []models.Roles
 	if err := db.Where("id IN ?", roleIDs).Find(&roleModels).Error; err != nil {
-		return err
+		return helpers.DBError(err)
 	}
 
 	userTypes := constant_models.GetUserTypes()
@@ -230,13 +233,13 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListUsers) ([]models
 		DB: db,
 		Paging: &paginator.Paging{
 			Page:    filter.Page,
-			OrderBy: []string{filter.OrderBy},
+			OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
 			Limit:   filter.Limit,
 			ShowSQL: false,
 		},
 	}, &userModels)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, helpers.DBError(err)
 	}
 
 	return userModels, page, nil
@@ -244,7 +247,7 @@ func (r repository) GetList(ctx *gin.Context, filter RequestListUsers) ([]models
 
 func (r repository) DeleteUser(ctx *gin.Context, userID uint64) error {
 	db := r.DB.WithContext(ctx)
-	return db.Where("id = ?", userID).Delete(&models.Users{}).Error
+	return helpers.DBError(db.Where("id = ?", userID).Delete(&models.Users{}).Error)
 }
 
 func (r repository) GetDetails(ctx *gin.Context, userID uint64) (*models.Users, bool, error) {
@@ -255,7 +258,7 @@ func (r repository) GetDetails(ctx *gin.Context, userID uint64) (*models.Users, 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, helpers.DBError(err)
 	}
 
 	if err = r.populateUserRoles(db, &userModel); err != nil {
@@ -291,7 +294,7 @@ func (r repository) GetUserByEmail(ctx *gin.Context, email string) (*models.User
 	if err != nil && errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, true, err
+		return nil, true, helpers.DBError(err)
 	}
 
 	return &userModel, false, nil
@@ -304,11 +307,13 @@ func (r repository) CreateUser(ctx *gin.Context, userModel models.Users) (*model
 	err := db.Debug().Where("username = ? OR email = ?", userModel.Username, userModel.Email).Find(&isExist).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, fmt.Errorf("user with that username or email already created")
+	} else if err != nil {
+		return nil, helpers.DBError(err)
 	}
 
 	err = db.Create(&userModel).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return &userModel, nil

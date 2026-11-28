@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/models"
 
@@ -48,7 +49,7 @@ func (r repository) GetDetailLocation(ctx *gin.Context, locationID uint64) (*mod
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, true, err
+		return nil, true, helpers.DBError(err)
 	}
 
 	return &locationModel, false, nil
@@ -58,10 +59,9 @@ func (r repository) CountLocation(ctx *gin.Context, filter FilterQueryLocations)
 	db := r.DB.WithContext(ctx).Model(&models.Locations{})
 
 	var count int64
-	r.FilterLocations(db, filter, 0, 0)
-	err := db.Count(&count).Error
+	err := r.FilterLocations(db, filter, 0, 0).Count(&count).Error
 	if err != nil {
-		return 0, err
+		return 0, helpers.DBError(err)
 	}
 
 	return count, nil
@@ -71,10 +71,9 @@ func (r repository) GetAllLocation(ctx *gin.Context, filter FilterQueryLocations
 	db := r.DB.WithContext(ctx)
 
 	var locationModels []models.Locations
-	r.FilterLocations(db, filter, limit, offset)
-	err := db.Find(&locationModels).Error
+	err := r.FilterLocations(db, filter, limit, offset).Find(&locationModels).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationModels, nil
@@ -85,7 +84,7 @@ func (r repository) CreateLocation(ctx *gin.Context, locationModel models.Locati
 
 	err := db.Create(&locationModel).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return &locationModel, nil
@@ -103,7 +102,7 @@ func (r repository) UpdateLocation(ctx *gin.Context, locationID uint64, input mo
 
 	err = db.Model(locationModel).Updates(input).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationModel, nil
@@ -121,7 +120,7 @@ func (r repository) UpdateStatusLocation(ctx *gin.Context, locationID uint64, st
 
 	err = db.Model(locationModel).Update("status", status).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationModel, nil
@@ -130,10 +129,16 @@ func (r repository) UpdateStatusLocation(ctx *gin.Context, locationID uint64, st
 func (r repository) DeleteLocation(ctx *gin.Context, locationID uint64) error {
 	db := r.DB.WithContext(ctx)
 
-	locationModel, _, _ := r.GetDetailLocation(ctx, locationID)
-	err := db.Delete(locationModel).Error
+	locationModel, notFound, err := r.GetDetailLocation(ctx, locationID)
 	if err != nil {
 		return err
+	} else if notFound {
+		return fmt.Errorf("location not found")
+	}
+
+	err = db.Delete(locationModel).Error
+	if err != nil {
+		return helpers.DBError(err)
 	}
 
 	return nil
@@ -147,7 +152,7 @@ func (r repository) GetDetailLocationLevel(ctx *gin.Context, locationID uint64) 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, true, nil
 	} else if err != nil {
-		return nil, true, err
+		return nil, true, helpers.DBError(err)
 	}
 
 	return &locationModel, false, nil
@@ -160,7 +165,7 @@ func (r repository) CountLocationLevel(ctx *gin.Context, filter FilterQueryLocat
 	dbFilterCount := r.FilterLocationLevels(db, filter, 0, 0)
 	err := dbFilterCount.Count(&count).Error
 	if err != nil {
-		return 0, err
+		return 0, helpers.DBError(err)
 	}
 
 	return count, nil
@@ -173,7 +178,7 @@ func (r repository) GetAllLocationLevel(ctx *gin.Context, filter FilterQueryLoca
 	dbFilter := r.FilterLocationLevels(db, filter, limit, offset)
 	err := dbFilter.Find(&locationModels).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationModels, nil
@@ -184,7 +189,7 @@ func (r repository) CreateLocationLevel(ctx *gin.Context, locationModel models.L
 
 	err := db.Create(&locationModel).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return &locationModel, nil
@@ -202,7 +207,7 @@ func (r repository) UpdateLocationLevel(ctx *gin.Context, locationLevelID uint64
 
 	err = db.Model(locationLevelModel).Updates(input).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationLevelModel, nil
@@ -220,7 +225,7 @@ func (r repository) UpdateStatusLocationLevel(ctx *gin.Context, locationLevelID 
 
 	err = db.Model(locationLevelModel).Update("status", status).Error
 	if err != nil {
-		return nil, err
+		return nil, helpers.DBError(err)
 	}
 
 	return locationLevelModel, nil
@@ -238,7 +243,7 @@ func (r repository) DeleteLocationLevel(ctx *gin.Context, locationLevelID uint64
 
 	err = db.Delete(locationLevelModel).Error
 	if err != nil {
-		return err
+		return helpers.DBError(err)
 	}
 
 	return nil

@@ -114,6 +114,58 @@ To turn permission checks off during setup, set `RBAC_ENABLED=false` in `.env` a
 
 ---
 
+## 🧱 SQL Injection Protection
+
+Three rules apply to every repository. The helpers live in `helpers/database.go`.
+
+### 1. Bind every value
+Pass request input as a `?` parameter, never with `fmt.Sprintf` or string concatenation:
+
+```go
+db.Where("username LIKE ? OR email LIKE ?", search, search)   // ok
+db.Where(fmt.Sprintf("username = '%s'", input))               // injectable
+```
+
+`fmt.Sprintf` is only acceptable for identifiers that come from code, such as `models.Locations{}.TableName()`.
+
+### 2. Allowlist `order_by`
+`ORDER BY` cannot be bound as a parameter, so request input must never reach `db.Order()` or the paginator's `OrderBy` directly. Every list endpoint runs it through `helpers.SafeOrderBy` with that module's allowlist:
+
+```go
+var orderByColumns = []string{"id", "name", "created_at", "updated_at"}   // in requests.go
+
+OrderBy: []string{helpers.SafeOrderBy(filter.OrderBy, orderByColumns)},
+```
+
+- Accepted: `column`, `column asc` or `column desc` (case-insensitive).
+- Anything else (an unknown column, extra tokens, quotes, functions, a sub-query) falls back to `created_at desc` (`helpers.DefaultOrderBy`).
+- Never allowlist secret columns such as `password`, because sorting by a column leaks information about its values.
+
+| Endpoint | Allowed `order_by` columns |
+|---|---|
+| users | id, username, email, status, created_at, updated_at |
+| roles | id, role_type, role_name, created_at, updated_at |
+| notifications | id, notification_type, action, subject, status, created_at, updated_at |
+| security_cameras | id, user_id, name, created_at, updated_at |
+| calendar_managements | id, country_id, dates, status, created_at, updated_at |
+| locations | id, code, name, complete_name, parent_id, level_id, status, created_at, updated_at (direction in `order`) |
+| location levels | id, name, status, created_at, updated_at (direction in `order`) |
+
+### 3. Never return raw database errors
+Driver errors name tables, columns and SQL fragments, and an attacker can use that to refine an injection. Handle the expected case first, then hand everything else to `helpers.DBError`. It logs the real error with the caller's file and line, and returns `failed to run query on database`:
+
+```go
+if errors.Is(err, gorm.ErrRecordNotFound) {
+    return nil, true, nil
+} else if err != nil {
+    return nil, false, helpers.DBError(err)
+}
+```
+
+To debug a failed query, look in the server log for lines starting with `error database:`.
+
+---
+
 ## 📚 Recommended Features to Learn (TODO)
 To further elevate this project, here are the recommended features and patterns to explore:
 
