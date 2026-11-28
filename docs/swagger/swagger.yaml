@@ -11,6 +11,16 @@ definitions:
           when the access token expires
         type: boolean
     type: object
+  file_managements.CreateFileManagementRequest:
+    properties:
+      action:
+        type: string
+      params:
+        additionalProperties: {}
+        type: object
+      storage_id:
+        type: integer
+    type: object
   go2rtc_helper.Stream:
     properties:
       name:
@@ -266,6 +276,218 @@ info:
   title: Go API
   version: "1.0"
 paths:
+  /file-managements:
+    get:
+      parameters:
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: 1 new, 2 on progress, 3 failed, 4 cancelled, 5 completed
+        in: query
+        name: status
+        type: integer
+      - description: Action name
+        in: query
+        name: action
+        type: string
+      - description: Storage ID
+        in: query
+        name: storage_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: List file management jobs of the current user
+      tags:
+      - file-managements
+    post:
+      consumes:
+      - application/json
+      description: Returns 201 for a new job, or 200 with the existing job when an
+        identical one is still new / on progress.
+      parameters:
+      - description: storage_id, action and params
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/file_managements.CreateFileManagementRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Create a file management job for an uploaded storage file
+      tags:
+      - file-managements
+  /file-managements/{fileManagementID}:
+    delete:
+      parameters:
+      - description: File management ID
+        in: path
+        name: fileManagementID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Delete a completed, failed or cancelled file management job
+      tags:
+      - file-managements
+    get:
+      parameters:
+      - description: File management ID
+        in: path
+        name: fileManagementID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Get a file management job with its input, output and error
+      tags:
+      - file-managements
+  /file-managements/{fileManagementID}/cancel:
+    post:
+      parameters:
+      - description: File management ID
+        in: path
+        name: fileManagementID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Cancel a new or on progress file management job
+      tags:
+      - file-managements
+  /file-managements/{fileManagementID}/retry:
+    post:
+      parameters:
+      - description: File management ID
+        in: path
+        name: fileManagementID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Retry a failed or cancelled file management job
+      tags:
+      - file-managements
+  /file-managements/actions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: List available file management actions
+      tags:
+      - file-managements
   /hasura/crons/articles:
     post:
       consumes:
