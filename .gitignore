@@ -15,3 +15,5 @@ node_modules/
 test.go
 publish-test
 CLAUDE.md
+# Generated JWK key files (cmd/tasks/genkey)
+*.jwk.json
