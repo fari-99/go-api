@@ -45,7 +45,7 @@ Built with **Go 1.25.0**, this project is an ongoing journey in mastering backen
 ## 🛠️ Installation & Setup
 
 ### Prerequisites
-- **Go**: Version 1.25.0 or later ([Download](https://golang.org/dl/))
+- **Go**: Version 1.27 or later ([Download](https://golang.org/dl/))
 - **Databases**: MySQL, Redis, RabbitMQ, Elasticsearch.
 - **Local Proxy** (Optional): `go-api.fadhlan.loc` for local development.
 
@@ -111,6 +111,60 @@ To turn permission checks off during setup, set `RBAC_ENABLED=false` in `.env` a
 - **Subject format is `{RoleName}-{UserType}`**, for example `admin-Customer`. Policies must use this subject. `role_name` is not unique, so check for duplicate role rows before assigning policies.
 - **Users with no roles are always denied** on gated routes, even if the policy table is empty.
 - **Password helper rejects weak passwords**, including ones that contain the username or email parts (for example `Rbac-Admin-1` for `rbac-admin@...`). The seed command goes through the same check.
+
+---
+
+## 🔑 JWT Signing and Post-Quantum Keys
+
+### Current setup: HMAC (no change needed)
+Login tokens are signed with HMAC through go-helper's `token_generator.NewJwt` (see `modules/auths/service.go` and `modules/middleware/middleware_auth.go`), using these variables:
+
+| Variable | Description |
+|---|---|
+| `JWT_HMAC_HASH` | `HS512` (or `HS256`) |
+| `JWT_SECRET_TOKEN` | Access token secret |
+| `JWT_REFRESH_TOKEN` | Refresh token secret |
+
+There is no RSA in this setup. The quantum attacks that break RSA and elliptic curves (Shor's algorithm) don't apply to HMAC. Grover's algorithm only halves a secret's effective strength, so a random secret of 256 bits or more stays safe. Keep each secret at least 32 random bytes, for example:
+```bash
+openssl rand -base64 32
+```
+
+### Post-quantum keys (ML-DSA), for `NewJwk`
+ML-DSA (FIPS 204) is the NIST post-quantum signature scheme. go-helper v1.8.0+ supports it in `token_generator.NewJwk` (asymmetric keys, JWKS, per-app keys, `kid` rotation), not in `NewJwt`. You only need these keys if a service moves to `NewJwk`, for example so other backends can verify tokens with a public key instead of sharing the HMAC secret.
+
+| Alg | Security level | Public key | Signature |
+|---|---|---|---|
+| `ML-DSA-44` | NIST category 2 | 1312 bytes | 2420 bytes |
+| `ML-DSA-65` | NIST category 3 (recommended) | 1952 bytes | 3309 bytes |
+| `ML-DSA-87` | NIST category 5 | 2592 bytes | 4627 bytes |
+
+**1. Create the key pair** (needs Go 1.27+):
+```bash
+go run ./cmd/tasks/genkey                            # ML-DSA-65, written to the current directory
+go run ./cmd/tasks/genkey -alg ML-DSA-87 -out ./keys # another algorithm or directory
+```
+It writes `mldsa_private.jwk.json` (mode `0600`) and `mldsa_public.jwk.json` and prints the `kid`. It refuses to overwrite existing files. `*.jwk.json` is in `.gitignore`.
+
+The files are JWKs with key type `AKP` (RFC 9964). The private one holds the 32-byte seed in `priv`; the public one only has `pub`:
+```json
+{"use":"sig","kty":"AKP","kid":"Xq3…","alg":"ML-DSA-65","pub":"q1Vh…","priv":"3Jf9…"}
+```
+
+**2. Store the private key** in your secret manager (or encrypt it with go-helper `crypts`), then delete the local file. Never commit it.
+
+**3. Load it at startup** (when the service uses `NewJwk`):
+```go
+key, err := token_generator.ParseJwkKey(privateJSON) // alg and kid come from the JWK
+err = keys.Add(key)
+err = keys.SetActive(key.Kid)
+```
+A backend that only verifies loads the public JWK (or `/.well-known/jwks.json`) with `ParseJwkKey` and `Add`, without `SetActive`.
+
+### Things to know before switching to ML-DSA
+- **Token size.** An `ML-DSA-65` token is about 5 KB, against about 1 KB with `ES256` or `HS512`. A single cookie is limited to 4 KB, and many proxies cap headers at 8 KB.
+- **Every verifier must support ML-DSA.** Hasura and other JWT libraries may not understand `alg: ML-DSA-65` or key type `AKP` yet. golang-jwt doesn't support it on its own; importing go-helper's `token_generator` registers the signing methods.
+- **Migration is a normal key rotation.** Add and activate the ML-DSA key, keep the old key until its refresh tokens expire, then remove it.
 
 ---
 
