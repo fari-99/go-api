@@ -13,6 +13,7 @@ import (
 	"go-api/helpers/activitylog"
 	"go-api/modules/auths"
 	"go-api/modules/configs"
+	"go-api/modules/file_managements"
 	"go-api/modules/hasura"
 	"go-api/modules/locations"
 	"go-api/modules/middleware"
@@ -110,8 +111,19 @@ func main() {
 		ws_auth.NewRegistrator(app.Group(""), wsAuth, authorized)
 	}
 
+	// File managements are opt-in (FILE_MANAGEMENT_ENABLED); when off, no queue publisher is opened.
+	// When on, uploads queue media_transcode for audio/video (if that action is enabled).
+	var uploadHooks []storages.UploadHook
+	if file_managements.Enabled() {
+		fileManagementRepo := file_managements.NewRepository(di)
+		fileManagementService := file_managements.NewService(fileManagementRepo,
+			file_managements.RegistryFromEnv(fileManagementRepo), file_managements.NewRabbitPublisher())
+		file_managements.NewRegistrator(app.Group(""), fileManagementService, authorized)
+		uploadHooks = append(uploadHooks, fileManagementService.QueueUploaded)
+	}
+
 	storages.NewRegistrator(app.Group(""),
-		storages.NewService(storages.NewRepository(di)),
+		storages.NewService(storages.NewRepository(di), uploadHooks...),
 		authorized, wsAuth)
 
 	notifications.NewRegistrator(app.Group(""),

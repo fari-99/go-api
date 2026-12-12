@@ -262,7 +262,7 @@ func (w *wsConn) handleStart(msg controlMessage) {
 	case duplicate:
 		w.sendError(msg.ID, "duplicate_id", "an upload with this id is already in progress")
 		return
-	case !wsstorage.ValidFileType(msg.FileType):
+	case !ValidFileType(msg.FileType): // stricter than wsstorage.ValidFileType: no digits
 		w.sendError(msg.ID, "invalid_file_type", "file_type is invalid")
 		return
 	case msg.FileName == "":

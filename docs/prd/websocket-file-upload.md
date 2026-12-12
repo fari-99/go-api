@@ -248,7 +248,7 @@ numeric `id` (uint32) so several files can be in flight on one socket (up to the
 ```
 
 `size` is optional (0 = unknown); when given it must match the bytes received at `end`.
-`file_type` is a storage folder name and must match `[A-Za-z0-9_-]{1,64}`. The client `mime` is
+`file_type` is a storage folder name and must match `[A-Za-z_-]{1,50}` (letters, `_` and `-`, no digits; same rule as multipart `file_types`). The client `mime` is
 ignored; MIME is sniffed server-side.
 
 Error codes: `token_expired`, `too_many_uploads`, `file_too_large`, `size_mismatch`,

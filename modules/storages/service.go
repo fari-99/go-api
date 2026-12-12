@@ -20,16 +20,28 @@ type Service interface {
 	Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Storages, error)
 	CreateStorage(ctx *gin.Context, storageModel models.Storages) (*models.Storages, error)
 	GetList(ctx *gin.Context, page, limit int) ([]models.Storages, *paginator.Pagination, error)
-	// OpenOwned opens the stored file of a storage record owned by the current user.
-	OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, error)
+	// OpenOwned opens the stored file of a storage record owned by the current user. The returned
+	// close func must always be called; for S3/GCS it also removes the temp copy.
+	OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
 }
+
+// UploadHook runs after storage records are saved by an upload (multipart or WebSocket), for
+// example to queue post-upload processing. It must not fail the upload: log errors instead.
+type UploadHook func(ctx *gin.Context, saved []models.Storages)
 
 type service struct {
-	repo Repository
+	repo  Repository
+	hooks []UploadHook
 }
 
-func NewService(repo Repository) Service {
-	return service{repo: repo}
+func NewService(repo Repository, hooks ...UploadHook) Service {
+	return service{repo: repo, hooks: hooks}
+}
+
+func (s service) runHooks(ctx *gin.Context, saved []models.Storages) {
+	for _, hook := range s.hooks {
+		hook(ctx, saved)
+	}
 }
 
 func (s service) GetDetail(ctx *gin.Context, storageID uint64) (*models.Storages, bool, error) {
@@ -46,20 +58,27 @@ func (s service) CreateStorage(ctx *gin.Context, storageModel models.Storages) (
 		return nil, fmt.Errorf("failed to save storage record")
 	}
 
+	s.runHooks(ctx, results)
 	return &results[0], nil
 }
 
 func (s service) Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Storages, error) {
+	// checked before anything is written: the file type becomes a folder in the storage path
+	fileTypes := form.Value["file_types"]
+	if len(fileTypes) == 0 || !ValidFileType(fileTypes[0]) {
+		return nil, ErrInvalidFileType
+	}
+	fileType := fileTypes[0]
+
 	uuid, _ := ctx.Get("uuid")
 	currentUser, _ := helpers.GetCurrentUser(ctx, uuid.(string))
 
 	formFile := form.File
-	fileType := form.Value["file_types"]
 
 	var storageModels []models.Storages
 	for _, files := range formFile {
 		for _, file := range files {
-			storageBase := newStorageBase(file, fileType[0])
+			storageBase := newStorageBase(file, fileType)
 			storageData, err := storageBase.UploadFiles()
 			if err != nil {
 				return nil, err
@@ -88,6 +107,7 @@ func (s service) Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Stora
 		return nil, err
 	}
 
+	s.runHooks(ctx, results)
 	return results, nil
 }
 
@@ -129,26 +149,46 @@ func (s service) GetList(ctx *gin.Context, page, limit int) ([]models.Storages, 
 
 var ErrStorageNotFound = fmt.Errorf("file not found")
 
-func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, error) {
+func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
 	userID, err := s.currentUserID(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	storageModel, notFound, err := s.repo.GetDetail(ctx, storageID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// someone else's file is reported as not found so ids can't be probed
 	if notFound || storageModel.CreatedBy.Uint64() != userID || storageModel.Status != constant.StatusActive {
-		return nil, nil, ErrStorageNotFound
+		return nil, nil, nil, ErrStorageNotFound
 	}
 
+	file, closeFile, err := OpenStoredFile(*storageModel)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	return storageModel, file, closeFile, nil
+}
+
+// OpenStoredFile opens the bytes of a storage record from the configured backend, for callers
+// outside an HTTP request (ex: queue workers). The returned close func must be called; for S3/GCS
+// it also removes the temp copy the download leaves behind.
+func OpenStoredFile(storageModel models.Storages) (*os.File, func(), error) {
 	file, err := newStorageBase(nil, "").GetFiles(storageModel.Type, storageModel.Path, storageModel.Filename)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return storageModel, file, nil
+	driver := strings.ToLower(os.Getenv("STORAGE_DRIVER"))
+	closeFile := func() {
+		_ = file.Close()
+		if driver == "s3" || driver == "gcs" {
+			_ = os.Remove(file.Name())
+		}
+	}
+
+	return file, closeFile, nil
 }

@@ -48,8 +48,8 @@ func (f *fakeService) GetList(*gin.Context, int, int) ([]models.Storages, *pagin
 	return nil, nil, nil
 }
 
-func (f *fakeService) OpenOwned(*gin.Context, uint64) (*models.Storages, *os.File, error) {
-	return nil, nil, ErrStorageNotFound
+func (f *fakeService) OpenOwned(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
+	return nil, nil, nil, ErrStorageNotFound
 }
 
 type wsHarness struct {
@@ -232,9 +232,12 @@ func TestWSInvalidFileTypeRejected(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "../../etc"})
-	if msg := waitFor(t, conn, "error"); msg["code"] != "invalid_file_type" {
-		t.Errorf("error = %v, want invalid_file_type", msg)
+	// "docs2" passes wsstorage's own check; the module allows no digits
+	for id, fileType := range []string{"../../etc", "docs2", "user_2"} {
+		sendJSON(t, conn, map[string]any{"type": "start", "id": id + 1, "file_name": "a.txt", "file_type": fileType})
+		if msg := waitFor(t, conn, "error"); msg["code"] != "invalid_file_type" {
+			t.Errorf("%q: error = %v, want invalid_file_type", fileType, msg)
+		}
 	}
 }
 
