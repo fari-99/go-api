@@ -116,7 +116,7 @@ func (c controller) ContentAction(ctx *gin.Context) {
 		return
 	}
 
-	storageModel, file, err := c.service.OpenOwned(ctx, storageID)
+	storageModel, file, closeFile, err := c.service.OpenOwned(ctx, storageID)
 	if errors.Is(err, ErrStorageNotFound) {
 		helpers.NewResponse(ctx, http.StatusNotFound, gin.H{"message": "file not found"})
 		return
@@ -124,7 +124,7 @@ func (c controller) ContentAction(ctx *gin.Context) {
 		helpers.NewResponse(ctx, http.StatusInternalServerError, gin.H{"message": "failed to open file"})
 		return
 	}
-	defer file.Close()
+	defer closeFile()
 
 	stat, err := file.Stat()
 	if err != nil {
@@ -162,8 +162,10 @@ func (c controller) S3Policy(ctx *gin.Context) {
 // UploadAction godoc
 // @Summary      Upload files (multipart, max 8MB)
 // @Tags         storages
+// @Accept       multipart/form-data
 // @Produce      json
 // @Security     BearerAuth
+// @Param        file_types  formData  string  true  "Storage folder, 1-50 letters (a-z, A-Z), _ or -"
 // @Success      200  {object}  helpers.Response
 // @Failure      400  {object}  helpers.Response
 // @Router       /storages/upload [post]
@@ -179,7 +181,13 @@ func (c controller) UploadAction(ctx *gin.Context) {
 
 	form := ctx.Request.MultipartForm
 	storageModels, err := c.service.Uploads(ctx, form)
-	if err != nil {
+	if errors.Is(err, ErrInvalidFileType) {
+		helpers.NewResponse(ctx, http.StatusBadRequest, gin.H{
+			"error":         "invalid_file_type",
+			"error_message": err.Error(),
+		})
+		return
+	} else if err != nil {
 		helpers.NewResponse(ctx, http.StatusBadRequest, gin.H{
 			"error":         err.Error(),
 			"error_message": "failed upload files, please try again",

@@ -51,6 +51,9 @@ type Service interface {
 	Cancel(ctx *gin.Context, fileManagementID uint64) (*FileManagementDetail, error)
 	Retry(ctx *gin.Context, fileManagementID uint64) (*FileManagementDetail, error)
 	Delete(ctx *gin.Context, fileManagementID uint64) error
+	// QueueUploaded is a storages.UploadHook: it queues media_transcode for every uploaded audio or
+	// video file, on behalf of the file's owner. Failures are logged, never returned.
+	QueueUploaded(ctx *gin.Context, saved []models.Storages)
 }
 
 type service struct {
@@ -112,6 +115,11 @@ func (s service) Create(ctx *gin.Context, input CreateFileManagementRequest) (*F
 		return nil, false, err
 	}
 
+	return s.create(ctx, userID, input)
+}
+
+// create makes a job for userID, who must own the storage.
+func (s service) create(ctx *gin.Context, userID uint64, input CreateFileManagementRequest) (*FileManagementDetail, bool, error) {
 	processor, ok := s.registry.Get(input.Action)
 	if !ok {
 		return nil, false, ErrActionUnavailable
@@ -165,6 +173,28 @@ func (s service) Create(ctx *gin.Context, input CreateFileManagementRequest) (*F
 
 	detail, err := s.buildDetail(ctx, fileManagement, storageModel)
 	return detail, true, err
+}
+
+func (s service) QueueUploaded(ctx *gin.Context, saved []models.Storages) {
+	if _, ok := s.registry.Get(ActionMediaTranscode); !ok {
+		return
+	}
+
+	for _, storageModel := range saved {
+		if !IsMediaMime(storageModel.Mime) {
+			continue
+		}
+
+		// the owner comes from the record: WebSocket uploads have no user on the gin context
+		_, _, err := s.create(ctx, storageModel.CreatedBy.Uint64(), CreateFileManagementRequest{
+			StorageID: storageModel.ID.Uint64(),
+			Action:    ActionMediaTranscode,
+		})
+		if err != nil && !errors.Is(err, ErrUnsupportedFile) {
+			log.Printf("file managements: failed to queue %s for storage %d, err := %s",
+				ActionMediaTranscode, storageModel.ID, err.Error())
+		}
+	}
 }
 
 // findDuplicate returns the user's new / on progress job with the same storage, action and params.

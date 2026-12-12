@@ -111,17 +111,20 @@ func main() {
 		ws_auth.NewRegistrator(app.Group(""), wsAuth, authorized)
 	}
 
-	storages.NewRegistrator(app.Group(""),
-		storages.NewService(storages.NewRepository(di)),
-		authorized, wsAuth)
-
-	// File managements are opt-in (FILE_MANAGEMENT_ENABLED); when off, no queue publisher is opened
+	// File managements are opt-in (FILE_MANAGEMENT_ENABLED); when off, no queue publisher is opened.
+	// When on, uploads queue media_transcode for audio/video (if that action is enabled).
+	var uploadHooks []storages.UploadHook
 	if file_managements.Enabled() {
-		file_managements.NewRegistrator(app.Group(""),
-			file_managements.NewService(file_managements.NewRepository(di),
-				file_managements.RegistryFromEnv(), file_managements.NewRabbitPublisher()),
-			authorized)
+		fileManagementRepo := file_managements.NewRepository(di)
+		fileManagementService := file_managements.NewService(fileManagementRepo,
+			file_managements.RegistryFromEnv(fileManagementRepo), file_managements.NewRabbitPublisher())
+		file_managements.NewRegistrator(app.Group(""), fileManagementService, authorized)
+		uploadHooks = append(uploadHooks, fileManagementService.QueueUploaded)
 	}
+
+	storages.NewRegistrator(app.Group(""),
+		storages.NewService(storages.NewRepository(di), uploadHooks...),
+		authorized, wsAuth)
 
 	notifications.NewRegistrator(app.Group(""),
 		notifications.NewService(notifications.NewRepository(di)),

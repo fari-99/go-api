@@ -243,6 +243,37 @@ Unknown params are rejected. The registry registers the example actions only whe
 `FILE_PROCESSOR_BASE_URL` is set. The API then reports a missing action as `action_not_available`
 instead of failing jobs later.
 
+#### `media_transcode` (ffmpeg, `modules/file_managements/media.go`)
+
+Converts audio/video into files every browser can play and seek. Registered when
+`FILE_MANAGEMENT_MEDIA_ENABLED=true` and `STORAGE_DRIVER` is local; it does not need the third
+party service. No params.
+
+- **Queued automatically on upload.** `storages.NewService` takes `UploadHook`s; `main.go` passes
+  `Service.QueueUploaded`, which creates a job for every saved `audio/*` / `video/*` file on behalf of
+  the record's owner. This covers multipart and WebSocket uploads. It can also be created by hand with
+  `POST /file-managements`. Hook failures, for example the active-job cap, are logged and don't fail the upload.
+- **Steps.** `ffprobe` reads the format and streams. The first name of `format_name` must be in an
+  allowlist (`mp3 wav w64 flac ogg aac aiff amr mov matroska avi mpeg mpegts flv asf`), because
+  playlist-like formats such as `hls` and `concat` can make ffmpeg read other files or URLs. ffmpeg then runs with that demuxer
+  pinned (`-f`) and `-protocol_whitelist file`, through `exec` with an argument list (no shell).
+  - A real video stream gives `.mp4`: `libx264 -crf 23 -preset veryfast -pix_fmt yuv420p`,
+    height capped at 720 (even), AAC 128k stereo. Cover art (`attached_pic`) does not count as video.
+  - Otherwise `.m4a`: AAC 64k mono.
+  - Both use `-movflags +faststart` (index first, so seeking with `Range` is immediate) and
+    `-map_metadata -1` (upload tags are not copied).
+- **Output.** The converted file is moved into local storage (`storages.SaveLocalFile`, same layout as
+  uploads) and saved as a new `storages` row owned by the same user. The original is kept. Output meta
+  `media`: `storage_id`, `kind` (`audio`/`video`), `mime`, `duration_seconds`, `size_bytes`.
+  The frontend plays `GET /storages/{storage_id}/content`, which supports `Range`.
+- **Dropped results.** A processor can implement `Discard(ctx, *Result)`. When the worker can't
+  record a successful result (cancelled meanwhile, or the DB write failed), it calls `Discard`, which
+  deletes the converted file and its row.
+- **Timeout.** A processor can implement `Timeout()` to override the global timeout.
+  `media_transcode` uses `FILE_MANAGEMENT_MEDIA_TIMEOUT_SECONDS` (default 1200). Keep it under
+  RabbitMQ's `consumer_timeout` (30 min by default).
+- Error codes: `unsupported_media`, `transcode_failed`, `processing_timeout`, `media_tools_unavailable`.
+
 ### 5.6 API
 
 All routes use the `authorized` middleware (session + RBAC). Users only see their own jobs.
@@ -316,7 +347,7 @@ Response is **201**.
   2. `process`: conditional update to `on_progress`, `attempt+1`, `started_at=now`.
   3. Load the storage. If it is missing or not active, `fail` with `storage_unavailable`.
   4. Open the file with vendored `GetFiles` and run the processor with a context timeout of
-     `FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS` (default 300).
+     `FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS` (default 300), or the processor's own `Timeout()`.
   5. Success: in one transaction, `complete` (conditional) + upsert `output` and `request` meta.
      If the conditional update affects 0 rows (cancelled meanwhile), roll back and drop the result.
   6. Failure: `fail` (conditional) + upsert `error/attempt_<n>` and `request` meta.
@@ -338,7 +369,14 @@ Response is **201**.
 | `FILE_MANAGEMENT_PDF_SUMMARY_MAX_MB` | `8` | Size limit for `pdf_summary`. |
 | `FILE_MANAGEMENT_AUDIO_TRANSCRIPTION_ENDPOINT` | `/audio/transcriptions` | Third-party path for `audio_transcription`. |
 | `FILE_MANAGEMENT_AUDIO_TRANSCRIPTION_MAX_MB` | `8` | Size limit for `audio_transcription`. |
-| `FILE_PROCESSOR_BASE_URL` | — | Third-party base URL. When empty, no actions are available. |
+| `FILE_MANAGEMENT_MEDIA_ENABLED` | `false` | Registers `media_transcode` (local storage only) and queues it on audio/video uploads. |
+| `FILE_MANAGEMENT_MEDIA_MAX_MB` | `500` | Size limit for `media_transcode`. |
+| `FILE_MANAGEMENT_MEDIA_TIMEOUT_SECONDS` | `1200` | Timeout for `media_transcode`; overrides the global one. |
+| `FILE_MANAGEMENT_FFMPEG_PATH` / `FILE_MANAGEMENT_FFPROBE_PATH` | `ffmpeg` / `ffprobe` | Tool paths on the worker host. |
+| `FILE_MANAGEMENT_MEDIA_THREADS` | `0` | ffmpeg `-threads`; 0 lets ffmpeg decide. |
+| `FILE_MANAGEMENT_MEDIA_AUDIO_CHANNELS` / `_AUDIO_BITRATE` | `1` / `64k` | Audio-only output. |
+| `FILE_MANAGEMENT_MEDIA_VIDEO_MAX_HEIGHT` / `_VIDEO_CRF` / `_VIDEO_PRESET` / `_VIDEO_AUDIO_BITRATE` | `720` / `23` / `veryfast` / `128k` | Video output. |
+| `FILE_PROCESSOR_BASE_URL` | — | Third-party base URL. When empty, the third-party actions are not available. |
 | `FILE_PROCESSOR_API_KEY` | — | Optional bearer token. |
 | `FILE_PROCESSOR_TIMEOUT_SECONDS` | `300` | HTTP timeout. |
 | `FILE_PROCESSOR_DEBUG` | `false` | resty debug logging (logs request bodies, so dev only). |

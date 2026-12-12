@@ -18,13 +18,12 @@ func (base *BaseCommand) getFileManagementCommands() []*cli.Command {
 			Name:        "handler-file-management-event",
 			Aliases:     []string{"hfme"},
 			Usage:       "handler-file-management-event",
-			Description: "Process queued file managements (pdf summary, audio transcription, ...) with the third party service",
+			Description: "Process queued file managements (pdf summary, audio transcription, media transcode, ...)",
 			Action: func(ctx context.Context, command *cli.Command) error {
 				log.Printf("Handling File Management")
 				db := configs.DatabaseBase(configs.MySQLType).GetMysqlConnection(true)
-				worker := file_managements.NewWorker(
-					file_managements.NewRepository(&configs.DI{DB: db}),
-					file_managements.RegistryFromEnv())
+				repo := file_managements.NewRepository(&configs.DI{DB: db})
+				worker := file_managements.NewWorker(repo, file_managements.RegistryFromEnv(repo))
 
 				queueSetup := rabbitmq.NewBaseQueue("", constant.QueueFileManagement)
 				queueSetup.SetupQueue(file_managements.QueueDeclareConfig(), nil)

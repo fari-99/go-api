@@ -158,13 +158,21 @@ func TestUploadProcessorErrors(t *testing.T) {
 
 func TestRegistryFromEnv(t *testing.T) {
 	t.Setenv("FILE_PROCESSOR_BASE_URL", "")
-	if got := RegistryFromEnv().List(); len(got) != 0 {
+	t.Setenv("FILE_MANAGEMENT_MEDIA_ENABLED", "")
+	if got := RegistryFromEnv(nil).List(); len(got) != 0 {
 		t.Errorf("without base url got %d actions", len(got))
 	}
 
+	t.Setenv("STORAGE_DRIVER", "local")
+	t.Setenv("FILE_MANAGEMENT_MEDIA_ENABLED", "true")
+	if got := RegistryFromEnv(nil).List(); len(got) != 1 || got[0].Action() != ActionMediaTranscode {
+		t.Errorf("media only: got %v", got)
+	}
+	t.Setenv("FILE_MANAGEMENT_MEDIA_ENABLED", "")
+
 	t.Setenv("FILE_PROCESSOR_BASE_URL", "http://localhost:9000")
 	t.Setenv("FILE_MANAGEMENT_PDF_SUMMARY_MAX_MB", "3")
-	registry := RegistryFromEnv()
+	registry := RegistryFromEnv(nil)
 
 	var actions []string
 	for _, processor := range registry.List() {

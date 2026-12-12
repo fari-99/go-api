@@ -42,7 +42,22 @@ type Job struct {
 	FileManagement models.FileManagements
 	Storage        models.Storages
 	File           io.Reader
-	Params         map[string]string
+	// FilePath is the path of File on disk, for tools that need a seekable file (ex: ffmpeg)
+	FilePath string
+	Params   map[string]string
+}
+
+// timeoutProvider is implemented by processors that need a different timeout than
+// FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS (ex: video transcoding).
+type timeoutProvider interface {
+	Timeout() time.Duration
+}
+
+// resultDiscarder is implemented by processors whose Result points at something they created
+// (ex: a stored file). The worker calls Discard when the result could not be recorded, for
+// example because the job was cancelled while it ran.
+type resultDiscarder interface {
+	Discard(ctx context.Context, result *Result)
 }
 
 type Result struct {
@@ -283,20 +298,36 @@ func (r *Registry) List() []Processor {
 const (
 	ActionPdfSummary         = "pdf_summary"
 	ActionAudioTranscription = "audio_transcription"
+	ActionMediaTranscode     = "media_transcode"
 )
 
 var languageParam = ParamSpec{Name: "language", Type: paramTypeString, MinLen: 2, MaxLen: 10}
 
-// RegistryFromEnv registers the example actions on the third-party client template. It is empty
-// when FILE_PROCESSOR_BASE_URL is not set, so creating a job answers "action not available".
-func RegistryFromEnv() *Registry {
+// RegistryFromEnv registers the actions that are configured:
+//   - the third-party examples (pdf_summary, audio_transcription) when FILE_PROCESSOR_BASE_URL is set
+//   - media_transcode (ffmpeg) when FILE_MANAGEMENT_MEDIA_ENABLED is true and storage is local
+//
+// It is empty when nothing is configured, so creating a job answers "action not available".
+// repo is used by processors that save their output as a new storage record.
+func RegistryFromEnv(repo Repository) *Registry {
+	var processors []Processor
+
 	client, err := fileprocessor.New(fileprocessor.ConfigFromEnv())
 	if err != nil {
-		log.Printf("file managements: no actions available, %s", err.Error())
-		return NewRegistry()
+		log.Printf("file managements: third party actions not available, %s", err.Error())
+	} else {
+		processors = append(processors, thirdPartyProcessors(client)...)
 	}
 
-	return NewRegistry(
+	if media, ok := mediaProcessorFromEnv(repo); ok {
+		processors = append(processors, media)
+	}
+
+	return NewRegistry(processors...)
+}
+
+func thirdPartyProcessors(client uploader) []Processor {
+	return []Processor{
 		uploadProcessor{
 			action:     ActionPdfSummary,
 			outputType: "summary",
@@ -326,7 +357,7 @@ func RegistryFromEnv() *Registry {
 			},
 			client: client,
 		},
-	)
+	}
 }
 
 func envString(name, fallback string) string {

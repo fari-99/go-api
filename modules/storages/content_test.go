@@ -19,12 +19,15 @@ type contentService struct {
 	path  string
 }
 
-func (c *contentService) OpenOwned(_ *gin.Context, id uint64) (*models.Storages, *os.File, error) {
+func (c *contentService) OpenOwned(_ *gin.Context, id uint64) (*models.Storages, *os.File, func(), error) {
 	if c.model == nil || id != 1 {
-		return nil, nil, ErrStorageNotFound
+		return nil, nil, nil, ErrStorageNotFound
 	}
 	file, err := os.Open(c.path)
-	return c.model, file, err
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return c.model, file, func() { _ = file.Close() }, nil
 }
 
 func newContentRouter(t *testing.T, mime string) *gin.Engine {

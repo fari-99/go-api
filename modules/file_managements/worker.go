@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/fari-99/go-helper/rabbitmq"
@@ -132,13 +133,24 @@ func (w *Worker) run(ctx context.Context, fileManagement models.FileManagements)
 		}
 	}
 
-	processCtx, cancel := context.WithTimeout(ctx, w.timeout)
+	timeout := w.timeout
+	if custom, ok := processor.(timeoutProvider); ok && custom.Timeout() > 0 {
+		timeout = custom.Timeout()
+	}
+
+	processCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	filePath, err := filepath.Abs(file.Name())
+	if err != nil {
+		filePath = file.Name()
+	}
 
 	result, err := processor.Process(processCtx, Job{
 		FileManagement: fileManagement,
 		Storage:        *storageModel,
 		File:           file,
+		FilePath:       filePath,
 		Params:         metaValues(metas, MetaGroupInput, MetaTypeParams),
 	})
 	if err != nil {
@@ -177,6 +189,14 @@ func (w *Worker) finish(ctx context.Context, fileManagement models.FileManagemen
 		"status":      to,
 		"finished_at": time.Now(),
 	}, metas, systemActorID)
+	if err != nil && processErr == nil {
+		// the result is not recorded, so undo what the processor created (ex: a converted file)
+		processor, _ := w.registry.Get(fileManagement.Action)
+		if discarder, ok := processor.(resultDiscarder); ok {
+			discarder.Discard(ctx, result)
+		}
+	}
+
 	if errors.Is(err, ErrTransitionLost) {
 		log.Printf("file managements: %d is no longer on progress, dropping the result", id)
 		return nil

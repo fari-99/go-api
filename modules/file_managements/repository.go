@@ -34,6 +34,10 @@ type Repository interface {
 	Transition(ctx context.Context, fileManagementID uint64, from int8, updates map[string]interface{}, metas []models.FileManagementMeta, actorID uint64) error
 	// Delete soft deletes a job in a terminal status with its metas.
 	Delete(ctx context.Context, fileManagementID uint64, actorID uint64) error
+	// CreateStorage saves a storage record for a file a processor produced (ex: transcoded media)
+	CreateStorage(ctx context.Context, storageModel *models.Storages, actorID uint64) error
+	// DeleteStorage removes a storage record a processor created when its result is dropped
+	DeleteStorage(ctx context.Context, storageID uint64, actorID uint64) error
 }
 
 type repository struct {
@@ -196,4 +200,13 @@ func upsertMetas(tx *gorm.DB, metas []models.FileManagementMeta) error {
 	}).Create(&metas).Error
 
 	return helpers.DBError(err)
+}
+
+func (r repository) CreateStorage(ctx context.Context, storageModel *models.Storages, actorID uint64) error {
+	return helpers.DBError(r.db(ctx, actorID).Create(storageModel).Error)
+}
+
+func (r repository) DeleteStorage(ctx context.Context, storageID uint64, actorID uint64) error {
+	storageModel := models.Storages{Base: models.Base{ID: models.IDType(storageID)}}
+	return helpers.DBError(r.db(ctx, actorID).Delete(&storageModel).Error)
 }
