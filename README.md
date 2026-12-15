@@ -221,6 +221,30 @@ To debug a failed query, look in the server log for lines starting with `error d
 
 ---
 
+## 📦 File Uploads (storages)
+`POST /storages/upload` (multipart) and `GET /ws/storages/upload` (WebSocket) share the same rules, in `modules/storages/upload_rules.go`:
+
+- **The content decides the type.** The MIME type and the stored extension are sniffed from the file's bytes (`storages.DetectContentType` in go-helper), never taken from the client. A file named `photo.jpg` that is really HTML is treated as HTML.
+- **Allowlist.** Images (jpeg, png, gif, webp), PDF, plain text/CSV, Office Open XML (docx, xlsx, pptx), OpenDocument, audio and video. Anything else is rejected with `file_not_allowed`, including legacy `.doc/.xls/.ppt`, SVG, HTML, archives and executables. To accept another type, add it to `allowedMimes`.
+- **Limits.** `UPLOAD_MAX_FILE_MB` (default 8) per file and `UPLOAD_MAX_FILES` (default 10) per request. The whole body is capped too (413 `request_too_large`). WebSocket uploads use `WS_UPLOAD_MAX_FILE_MB`.
+- **All or nothing.** Every file is checked before anything is written. If one file or the DB insert fails, the files already written are removed.
+- **Owner only.** `GET /storages/{id}` and `/storages/{id}/content` return 404 for files you don't own. Only the resize route `/storages/{encrypted id}/{method}/{size}` is public.
+- **Images** are checked against a 40 MP limit before decoding (decompression bombs), and multipart image uploads are re-encoded to JPEG.
+- **Storage path.** `LOCAL_STORAGE_PATH=/data/storages` is outside the source tree on purpose, so the file watcher, `swag` and `go ... ./...` never pick up uploaded files. Don't point it back inside the repo.
+
+### Upload security TODO
+- [ ] **Malware scanning (ClamAV).** Add an `UploadHook` that saves new records as pending and marks them active only after `clamd` reports clean. Infected files should be deleted and flagged. `OpenOwned`/`GetOwned` already refuse non-active records. Until then, macro documents that sniff as docx (`.docm`) are accepted. The `clamav` container is tracked in the main-project README ("Upload storage security TODO").
+- [ ] **Per-user rate limit for multipart uploads.** WebSocket uploads already get a concurrency slot per user (`WS_UPLOAD_MAX_CONCURRENT`); multipart has none.
+- [ ] **Orphans on S3/GCS.** `removeStoredFiles` can only delete local files and only logs for buckets. Add a delete call to go-helper, or a bucket lifecycle rule for objects with no DB record.
+- [ ] **Fix old image records** (optional). Multipart images uploaded before go-helper v1.8.2 are JPEG on disk but recorded as `image/png`/`image/gif`:
+  ```sql
+  UPDATE storages SET mime = 'image/jpeg' WHERE filename LIKE '%.jpg' AND mime IN ('image/png', 'image/gif');
+  ```
+- [ ] **Review the allowlist** once scanning is in place, if a feature needs legacy Office files or other types.
+- [ ] **Failing checks unrelated to uploads.** `go test ./...` fails `go vet`'s non-constant format string check in `modules/hasura`, `modules/tasks`, `cmd/tasks` and `pkg/keycloaks`. `modules/configs` tests need a live Redis.
+
+---
+
 ## 📚 Recommended Features to Learn (TODO)
 To further elevate this project, here are the recommended features and patterns to explore:
 
