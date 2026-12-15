@@ -2873,6 +2873,25 @@
         },
         "/storages/upload": {
             "post": {
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "file_types": {
+                                        "description": "Storage folder, 1-50 letters (a-z, A-Z), _ or -",
+                                        "type": "string",
+                                        "x-formData-name": "file_types"
+                                    }
+                                },
+                                "required": [
+                                    "file_types"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "content": {

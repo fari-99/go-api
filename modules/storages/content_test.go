@@ -100,27 +100,42 @@ func TestContentNotFoundAndBadID(t *testing.T) {
 
 type detailService struct {
 	fakeService
-	model    *models.Storages
-	notFound bool
+	model *models.Storages
 }
 
-func (d *detailService) GetDetail(*gin.Context, uint64) (*models.Storages, bool, error) {
-	return d.model, d.notFound, nil
+func (d *detailService) GetOwned(_ *gin.Context, id uint64) (*models.Storages, error) {
+	if d.model == nil || id != 7 {
+		return nil, ErrStorageNotFound
+	}
+	return d.model, nil
 }
 
-func TestDetailActionFoundAndNotFound(t *testing.T) {
+func TestDetailActionOwnedAndNotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	found := gin.New()
-	NewRegistrator(found.Group(""), &detailService{model: &models.Storages{Filename: "x.png"}}, func(*gin.Context) {}, nil)
-	rec := get(found, "/storages/7", nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "x.png") {
-		t.Errorf("existing record: code=%d body=%s", rec.Code, rec.Body.String())
-	}
+	router := gin.New()
+	NewRegistrator(router.Group(""), &detailService{model: &models.Storages{Filename: "x.png"}}, func(*gin.Context) {}, nil)
 
-	missing := gin.New()
-	NewRegistrator(missing.Group(""), &detailService{notFound: true}, func(*gin.Context) {}, nil)
-	if code := get(missing, "/storages/7", nil).Code; code != http.StatusNotFound {
-		t.Errorf("missing record = %d, want 404", code)
+	rec := get(router, "/storages/7", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "x.png") {
+		t.Errorf("owned record: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if code := get(router, "/storages/8", nil).Code; code != http.StatusNotFound {
+		t.Errorf("someone else's / missing record = %d, want 404", code)
+	}
+	if code := get(router, "/storages/abc", nil).Code; code != http.StatusBadRequest {
+		t.Errorf("bad id = %d, want 400", code)
+	}
+}
+
+func TestDetailActionRequiresAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := gin.New()
+	deny := func(ctx *gin.Context) { ctx.AbortWithStatus(http.StatusUnauthorized) }
+	NewRegistrator(router.Group(""), &detailService{model: &models.Storages{Filename: "x.png"}}, deny, nil)
+
+	if code := get(router, "/storages/7", nil).Code; code != http.StatusUnauthorized {
+		t.Errorf("detail without auth = %d, want 401", code)
 	}
 }

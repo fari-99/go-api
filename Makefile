@@ -10,7 +10,7 @@ SPEC_DIR := docs/swagger
 # docs.go is skipped on purpose: it imports swaggo/swag, which is not vendored.
 # Runs automatically in the dev container before each build (go-global build.sh).
 swagger:
-	$(SWAG) init -g cmd/servers/main/main.go -o $(SPEC_DIR) --outputTypes json,yaml --exclude vendor,tools
+	$(SWAG) init -g cmd/servers/main/main.go -o $(SPEC_DIR) --outputTypes json,yaml --exclude vendor,tools,storages
 	go run -C tools/openapi3 . $(CURDIR)/$(SPEC_DIR)/swagger.json $(CURDIR)/$(SPEC_DIR)
 
 swagger-install:

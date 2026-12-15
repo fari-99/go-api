@@ -197,6 +197,9 @@ func (p mediaProcessor) probe(ctx context.Context, path string) (*probeResult, e
 	stdout, err := runTool(ctx, p.config.ffprobePath, []string{
 		"-v", "error", "-hide_banner",
 		"-protocol_whitelist", "file",
+		// only the allowed demuxers may parse the file: probing an HLS/concat playlist could
+		// otherwise make ffprobe open other local files before classify() rejects it
+		"-format_whitelist", strings.Join(mediaDemuxers, ","),
 		"-show_entries", "format=format_name,duration:stream=codec_type:stream_disposition=attached_pic",
 		"-of", "json",
 		"file:" + path,

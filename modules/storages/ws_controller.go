@@ -1,6 +1,7 @@
 package storages
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
+	gohelperstorages "github.com/fari-99/go-helper/storages"
 	wsauth "github.com/fari-99/go-helper/ws_auth"
 	"github.com/fari-99/go-helper/wsstorage"
 	"go-api/constant"
@@ -319,8 +321,17 @@ func (w *wsConn) handleStart(msg controlMessage) {
 func (w *wsConn) runUpload(ctx context.Context, upload *wsUpload, session *wsauth.Session) {
 	controller := w.controller
 
+	// sniff the first bytes before anything is stored; the same bytes are then passed on
+	body := bufio.NewReaderSize(&chunkReader{ctx: ctx, chunks: upload.chunks}, 4096)
+	if head, _ := body.Peek(3072); len(head) > 0 {
+		if contentType, _ := gohelperstorages.DetectContentType(head, upload.fileName); !AllowedMime(contentType) {
+			w.sendError(upload.id, "file_not_allowed", ErrFileNotAllowed.Error())
+			return
+		}
+	}
+
 	result, err := wsstorage.Upload(ctx, controller.storage, upload.fileType, upload.fileName,
-		&chunkReader{ctx: ctx, chunks: upload.chunks}, controller.cfg.MaxFileBytes)
+		body, controller.cfg.MaxFileBytes)
 	if err != nil {
 		if code, message := upload.abortReason(); code != "" {
 			w.sendError(upload.id, code, message)

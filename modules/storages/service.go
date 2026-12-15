@@ -1,7 +1,10 @@
 package storages
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"log"
 	"mime/multipart"
 	"os"
 	"strings"
@@ -17,7 +20,11 @@ import (
 
 type Service interface {
 	GetDetail(ctx *gin.Context, storageID uint64) (storageModel *models.Storages, notFound bool, err error)
-	Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Storages, error)
+	// GetOwned returns an active storage record owned by the current user, or ErrStorageNotFound.
+	GetOwned(ctx *gin.Context, storageID uint64) (*models.Storages, error)
+	// Uploads stores every file of the form. Each file is checked against the limits and
+	// AllowedMime before anything is written; if any file fails, nothing is kept.
+	Uploads(ctx *gin.Context, form *multipart.Form, limits multipartLimits) ([]models.Storages, error)
 	CreateStorage(ctx *gin.Context, storageModel models.Storages) (*models.Storages, error)
 	GetList(ctx *gin.Context, page, limit int) ([]models.Storages, *paginator.Pagination, error)
 	// OpenOwned opens the stored file of a storage record owned by the current user. The returned
@@ -49,6 +56,7 @@ func (s service) GetDetail(ctx *gin.Context, storageID uint64) (*models.Storages
 }
 
 func (s service) CreateStorage(ctx *gin.Context, storageModel models.Storages) (*models.Storages, error) {
+	storageModel.OriginalFilename = SanitizeFilename(storageModel.OriginalFilename)
 	results, err := s.repo.Create(ctx, []models.Storages{storageModel})
 	if err != nil {
 		return nil, err
@@ -62,7 +70,7 @@ func (s service) CreateStorage(ctx *gin.Context, storageModel models.Storages) (
 	return &results[0], nil
 }
 
-func (s service) Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Storages, error) {
+func (s service) Uploads(ctx *gin.Context, form *multipart.Form, limits multipartLimits) ([]models.Storages, error) {
 	// checked before anything is written: the file type becomes a folder in the storage path
 	fileTypes := form.Value["file_types"]
 	if len(fileTypes) == 0 || !ValidFileType(fileTypes[0]) {
@@ -70,45 +78,103 @@ func (s service) Uploads(ctx *gin.Context, form *multipart.Form) ([]models.Stora
 	}
 	fileType := fileTypes[0]
 
-	uuid, _ := ctx.Get("uuid")
-	currentUser, _ := helpers.GetCurrentUser(ctx, uuid.(string))
+	var files []*multipart.FileHeader
+	for _, headers := range form.File {
+		files = append(files, headers...)
+	}
 
-	formFile := form.File
+	if len(files) == 0 {
+		return nil, ErrNoFiles
+	} else if len(files) > limits.MaxFiles {
+		return nil, ErrTooManyFiles
+	}
 
-	var storageModels []models.Storages
-	for _, files := range formFile {
-		for _, file := range files {
-			storageBase := newStorageBase(file, fileType)
-			storageData, err := storageBase.UploadFiles()
-			if err != nil {
-				return nil, err
-			}
-
-			storageModel := models.Storages{
-				Type:             storageData.Type,
-				Path:             storageData.Path,
-				Filename:         storageData.Filename,
-				Mime:             storageData.Mime,
-				OriginalFilename: storageData.OriginalFilename,
-				Status:           constant.StatusActive,
-				CreatedBy:        currentUser.ID,
-			}
-
-			storageModels = append(storageModels, storageModel)
+	// validate every file first, so a rejected file does not leave the earlier ones behind
+	for _, file := range files {
+		if err := checkUpload(file, limits.MaxFileBytes); err != nil {
+			return nil, err
 		}
 	}
 
-	if len(storageModels) == 0 {
-		return nil, fmt.Errorf("failed to upload your files, please try again")
+	userID, err := s.currentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var storageModels []models.Storages
+	for _, file := range files {
+		storageData, err := newStorageBase(file, fileType).UploadFiles()
+		if err != nil {
+			removeStoredFiles(storageModels)
+			if errors.Is(err, storages.ErrImageTooLarge) {
+				return nil, ErrFileTooLarge
+			}
+			log.Printf("storages: upload failed, err := %s", err.Error())
+			return nil, errUploadFailed
+		}
+
+		storageModels = append(storageModels, models.Storages{
+			Type:             storageData.Type,
+			Path:             storageData.Path,
+			Filename:         storageData.Filename,
+			Mime:             storageData.Mime,
+			OriginalFilename: SanitizeFilename(storageData.OriginalFilename),
+			Status:           constant.StatusActive,
+			CreatedBy:        models.IDType(userID),
+		})
 	}
 
 	results, err := s.repo.Create(ctx, storageModels)
 	if err != nil {
+		removeStoredFiles(storageModels)
 		return nil, err
 	}
 
 	s.runHooks(ctx, results)
 	return results, nil
+}
+
+var errUploadFailed = errors.New("failed to upload your files, please try again")
+
+// checkUpload rejects a file that is too large or whose sniffed type is not allowed.
+func checkUpload(file *multipart.FileHeader, maxBytes int64) error {
+	if file.Size > maxBytes {
+		return ErrFileTooLarge
+	} else if file.Size == 0 {
+		return ErrNoFiles
+	}
+
+	opened, err := file.Open()
+	if err != nil {
+		return errUploadFailed
+	}
+	defer opened.Close()
+
+	head := make([]byte, 3072)
+	n, err := io.ReadFull(opened, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return errUploadFailed
+	}
+
+	if contentType, _ := storages.DetectContentType(head[:n], file.Filename); !AllowedMime(contentType) {
+		return ErrFileNotAllowed
+	}
+	return nil
+}
+
+// removeStoredFiles deletes the bytes of uploads that will not get a storage record. Only local
+// disk can be cleaned up here; S3/GCS objects are logged so they can be removed by a bucket rule.
+func removeStoredFiles(storageModels []models.Storages) {
+	for _, storageModel := range storageModels {
+		if !IsLocalDriver() {
+			log.Printf("storages: orphan object left in bucket, %s/%s%s", storageModel.Type, storageModel.Path, storageModel.Filename)
+			continue
+		}
+
+		if err := RemoveLocalFile(storageModel); err != nil {
+			log.Printf("storages: failed to remove orphan file %s%s, err := %s", storageModel.Path, storageModel.Filename, err.Error())
+		}
+	}
 }
 
 // newStorageBase selects the storage backend from STORAGE_DRIVER (local|s3|gcs).
@@ -149,20 +215,29 @@ func (s service) GetList(ctx *gin.Context, page, limit int) ([]models.Storages, 
 
 var ErrStorageNotFound = fmt.Errorf("file not found")
 
-func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+func (s service) GetOwned(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
 	userID, err := s.currentUserID(ctx)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	storageModel, notFound, err := s.repo.GetDetail(ctx, storageID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	// someone else's file is reported as not found so ids can't be probed
 	if notFound || storageModel.CreatedBy.Uint64() != userID || storageModel.Status != constant.StatusActive {
-		return nil, nil, nil, ErrStorageNotFound
+		return nil, ErrStorageNotFound
+	}
+
+	return storageModel, nil
+}
+
+func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+	storageModel, err := s.GetOwned(ctx, storageID)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 
 	file, closeFile, err := OpenStoredFile(*storageModel)

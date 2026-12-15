@@ -33,7 +33,10 @@ type fakeService struct {
 func (f *fakeService) GetDetail(*gin.Context, uint64) (*models.Storages, bool, error) {
 	return nil, false, nil
 }
-func (f *fakeService) Uploads(*gin.Context, *multipart.Form) ([]models.Storages, error) {
+func (f *fakeService) GetOwned(*gin.Context, uint64) (*models.Storages, error) {
+	return nil, ErrStorageNotFound
+}
+func (f *fakeService) Uploads(*gin.Context, *multipart.Form, multipartLimits) ([]models.Storages, error) {
 	return nil, nil
 }
 func (f *fakeService) CreateStorage(_ *gin.Context, m models.Storages) (*models.Storages, error) {
@@ -202,6 +205,35 @@ func TestWSFileTooLargeIsAbortedAndNotSaved(t *testing.T) {
 	if len(h.service.saved) != 0 {
 		t.Error("oversized upload must not create a storage record")
 	}
+}
+
+func TestWSDisallowedContentIsRejectedAndNotSaved(t *testing.T) {
+	h := newWSHarness(t)
+	conn := h.dial(t, h.pair.AccessToken)
+
+	// named .txt, but the content is HTML: the sniffed type decides
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "notes.txt", "file_type": "docs"})
+	waitFor(t, conn, "started")
+	sendChunk(t, conn, 1, []byte("<!DOCTYPE html><html><script>steal()</script></html>"))
+	sendJSON(t, conn, map[string]any{"type": "end", "id": 1})
+
+	if msg := waitFor(t, conn, "error"); msg["code"] != "file_not_allowed" {
+		t.Errorf("error = %v, want file_not_allowed", msg)
+	}
+	if len(h.service.saved) != 0 {
+		t.Error("disallowed upload must not create a storage record")
+	}
+	assertNoStoredFiles(t, h.storage)
+}
+
+func assertNoStoredFiles(t *testing.T, root string) {
+	t.Helper()
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			t.Errorf("unexpected file left behind: %s", path)
+		}
+		return nil
+	})
 }
 
 func TestWSDeclaredSizeAboveLimitRejectedAtStart(t *testing.T) {

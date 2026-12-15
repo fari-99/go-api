@@ -55,7 +55,9 @@ func (r repository) Create(ctx *gin.Context, storageModels []models.Storages) ([
 		savedModels = append(savedModels, storageModel)
 	}
 
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		return nil, helpers.DBError(err)
+	}
 	return savedModels, nil
 }
 

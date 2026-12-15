@@ -11,21 +11,21 @@ import (
 
 func NewRegistrator(app *gin.RouterGroup, service Service, authHandler gin.HandlerFunc, wsAuth wsauth.Service) {
 	log.Println("Setup Storage router")
-	control := controller{service: service}
+	control := controller{service: service, limits: multipartLimitsFromEnv()}
 
 	// Storages Endpoint collection
 	publicStorage := app.Group("/storages")
 	{
-		publicStorage.GET("/:storageID", control.DetailAction)
+		// public on purpose: the storage id in the path is encrypted (KEY_RANDOM_IMAGE)
 		publicStorage.GET("/:storageID/:methodType/:imageSize", control.GetImages)
 	}
 
 	privateStorage := app.Group("/storages")
 	{
 		privateStorage.GET("", authHandler, control.ListAction)
+		privateStorage.GET("/:storageID", authHandler, control.DetailAction)
 		privateStorage.GET("/:storageID/content", authHandler, control.ContentAction)
 		privateStorage.POST("/upload", authHandler, control.UploadAction)
-		privateStorage.POST("/s3-policy", authHandler, control.S3Policy)
 	}
 
 	// WebSocket upload, authenticated with the short-lived encrypted WS token (see modules/ws_auth).

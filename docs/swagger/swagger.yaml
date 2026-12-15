@@ -1681,6 +1681,14 @@ paths:
       - storages
   /storages/upload:
     post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Storage folder, 1-50 letters (a-z, A-Z), _ or -
+        in: formData
+        name: file_types
+        required: true
+        type: string
       produces:
       - application/json
       responses:
