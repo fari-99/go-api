@@ -15,6 +15,13 @@ type Storages struct {
 	OriginalFilename string `gorm:"column:original_filename" json:"original_filename"`
 	Status           int8   `gorm:"column:status" json:"status"`
 	CreatedBy        IDType `gorm:"column:created_by" json:"created_by"`
+	// Visibility is one of constant.Visibility*; see modules/storages/file_types.go.
+	Visibility string `gorm:"column:visibility;default:private" json:"visibility"`
+	// ShareToken is set while Visibility is shared. Never serialized: only the owner's share
+	// endpoint returns it.
+	ShareToken *string `gorm:"column:share_token" json:"-"`
+	// PublicID is the signed id for the no-login routes, filled in for public records only.
+	PublicID string `gorm:"-" json:"public_id,omitempty"`
 }
 
 func (Storages) TableName() string {

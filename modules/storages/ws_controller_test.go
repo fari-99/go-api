@@ -30,10 +30,22 @@ type fakeService struct {
 	saved []models.Storages
 }
 
-func (f *fakeService) GetDetail(*gin.Context, uint64) (*models.Storages, bool, error) {
-	return nil, false, nil
+func (f *fakeService) GetReadable(*gin.Context, uint64) (*models.Storages, error) {
+	return nil, ErrStorageNotFound
 }
-func (f *fakeService) GetOwned(*gin.Context, uint64) (*models.Storages, error) {
+func (f *fakeService) GetPublic(*gin.Context, uint64) (*models.Storages, error) {
+	return nil, ErrStorageNotFound
+}
+func (f *fakeService) OpenPublic(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
+	return nil, nil, nil, ErrStorageNotFound
+}
+func (f *fakeService) OpenShared(*gin.Context, string) (*models.Storages, *os.File, func(), error) {
+	return nil, nil, nil, ErrStorageNotFound
+}
+func (f *fakeService) Share(*gin.Context, uint64) (*models.Storages, string, error) {
+	return nil, "", ErrStorageNotFound
+}
+func (f *fakeService) Unshare(*gin.Context, uint64) (*models.Storages, error) {
 	return nil, ErrStorageNotFound
 }
 func (f *fakeService) Uploads(*gin.Context, *multipart.Form, multipartLimits) ([]models.Storages, error) {
@@ -47,11 +59,11 @@ func (f *fakeService) CreateStorage(_ *gin.Context, m models.Storages) (*models.
 	return &m, nil
 }
 
-func (f *fakeService) GetList(*gin.Context, int, int) ([]models.Storages, *paginator.Pagination, error) {
+func (f *fakeService) GetList(*gin.Context, string, int, int) ([]models.Storages, *paginator.Pagination, error) {
 	return nil, nil, nil
 }
 
-func (f *fakeService) OpenOwned(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
+func (f *fakeService) OpenReadable(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
 	return nil, nil, nil, ErrStorageNotFound
 }
 
@@ -152,7 +164,7 @@ func TestWSUploadHappyPath(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "hello.txt", "file_type": "docs", "size": 11})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "hello.txt", "file_type": "documents", "size": 11})
 	waitFor(t, conn, "started")
 	sendChunk(t, conn, 1, []byte("hello "))
 	sendChunk(t, conn, 1, []byte("world"))
@@ -160,7 +172,7 @@ func TestWSUploadHappyPath(t *testing.T) {
 
 	ack := waitFor(t, conn, "ack")
 	storage := ack["storage"].(map[string]any)
-	if storage["mime"] != "text/plain; charset=utf-8" || storage["original_filename"] != "hello.txt" || storage["type"] != "docs" {
+	if storage["mime"] != "text/plain; charset=utf-8" || storage["original_filename"] != "hello.txt" || storage["type"] != "documents" || storage["visibility"] != "private" {
 		t.Errorf("unexpected storage record: %v", storage)
 	}
 
@@ -192,7 +204,7 @@ func TestWSFileTooLargeIsAbortedAndNotSaved(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "big.bin", "file_type": "docs"})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "big.bin", "file_type": "documents"})
 	waitFor(t, conn, "started")
 
 	chunk := []byte(strings.Repeat("a", 700*1024))
@@ -212,7 +224,7 @@ func TestWSDisallowedContentIsRejectedAndNotSaved(t *testing.T) {
 	conn := h.dial(t, h.pair.AccessToken)
 
 	// named .txt, but the content is HTML: the sniffed type decides
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "notes.txt", "file_type": "docs"})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "notes.txt", "file_type": "documents"})
 	waitFor(t, conn, "started")
 	sendChunk(t, conn, 1, []byte("<!DOCTYPE html><html><script>steal()</script></html>"))
 	sendJSON(t, conn, map[string]any{"type": "end", "id": 1})
@@ -240,7 +252,7 @@ func TestWSDeclaredSizeAboveLimitRejectedAtStart(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "big.bin", "file_type": "docs", "size": 5 << 20})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "big.bin", "file_type": "documents", "size": 5 << 20})
 	if msg := waitFor(t, conn, "error"); msg["code"] != "file_too_large" {
 		t.Errorf("error = %v, want file_too_large", msg)
 	}
@@ -250,7 +262,7 @@ func TestWSSizeMismatch(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "docs", "size": 100})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "documents", "size": 100})
 	waitFor(t, conn, "started")
 	sendChunk(t, conn, 1, []byte("short"))
 	sendJSON(t, conn, map[string]any{"type": "end", "id": 1})
@@ -264,8 +276,8 @@ func TestWSInvalidFileTypeRejected(t *testing.T) {
 	h := newWSHarness(t)
 	conn := h.dial(t, h.pair.AccessToken)
 
-	// "docs2" passes wsstorage's own check; the module allows no digits
-	for id, fileType := range []string{"../../etc", "docs2", "user_2"} {
+	// only the fixed file types: "docs" was a valid folder name before, "Documents" is not "documents"
+	for id, fileType := range []string{"../../etc", "docs2", "user_2", "docs", "Documents"} {
 		sendJSON(t, conn, map[string]any{"type": "start", "id": id + 1, "file_name": "a.txt", "file_type": fileType})
 		if msg := waitFor(t, conn, "error"); msg["code"] != "invalid_file_type" {
 			t.Errorf("%q: error = %v, want invalid_file_type", fileType, msg)
@@ -280,13 +292,13 @@ func TestWSConcurrentUploadCapPerUser(t *testing.T) {
 	first, second := h.dial(t, h.pair.AccessToken), h.dial(t, h.pair.AccessToken)
 
 	for id := 1; id <= 2; id++ {
-		sendJSON(t, first, map[string]any{"type": "start", "id": id, "file_name": "a.txt", "file_type": "docs"})
+		sendJSON(t, first, map[string]any{"type": "start", "id": id, "file_name": "a.txt", "file_type": "documents"})
 		waitFor(t, first, "started")
 	}
-	sendJSON(t, second, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "docs"})
+	sendJSON(t, second, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "documents"})
 	waitFor(t, second, "started")
 
-	sendJSON(t, second, map[string]any{"type": "start", "id": 2, "file_name": "a.txt", "file_type": "docs"})
+	sendJSON(t, second, map[string]any{"type": "start", "id": 2, "file_name": "a.txt", "file_type": "documents"})
 	if msg := waitFor(t, second, "error"); msg["code"] != "too_many_uploads" {
 		t.Errorf("error = %v, want too_many_uploads", msg)
 	}
@@ -296,7 +308,7 @@ func TestWSConcurrentUploadCapPerUser(t *testing.T) {
 	sendJSON(t, first, map[string]any{"type": "end", "id": 1})
 	waitFor(t, first, "ack")
 
-	sendJSON(t, second, map[string]any{"type": "start", "id": 2, "file_name": "a.txt", "file_type": "docs"})
+	sendJSON(t, second, map[string]any{"type": "start", "id": 2, "file_name": "a.txt", "file_type": "documents"})
 	waitFor(t, second, "started")
 }
 
@@ -305,7 +317,7 @@ func TestWSDisconnectReleasesSlotsAndCleansPartialFile(t *testing.T) {
 	conn := h.dial(t, h.pair.AccessToken)
 
 	for id := 1; id <= 3; id++ {
-		sendJSON(t, conn, map[string]any{"type": "start", "id": id, "file_name": "a.txt", "file_type": "docs"})
+		sendJSON(t, conn, map[string]any{"type": "start", "id": id, "file_name": "a.txt", "file_type": "documents"})
 		waitFor(t, conn, "started")
 	}
 	sendChunk(t, conn, 1, []byte("partial"))
@@ -340,7 +352,7 @@ func TestWSRenewInPlaceAndReuseClosesSocket(t *testing.T) {
 	}
 
 	// uploads keep working on the same socket after renew
-	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "docs"})
+	sendJSON(t, conn, map[string]any{"type": "start", "id": 1, "file_name": "a.txt", "file_type": "documents"})
 	waitFor(t, conn, "started")
 
 	// replaying the old refresh token = theft: socket is closed with 4401 and the family is dead

@@ -18,18 +18,28 @@ import (
 	"go-api/modules/models"
 )
 
+// Every read below reports a record the caller may not read as ErrStorageNotFound, so ids can't
+// be probed. The returned close funcs must always be called; for S3/GCS they also remove the temp copy.
 type Service interface {
-	GetDetail(ctx *gin.Context, storageID uint64) (storageModel *models.Storages, notFound bool, err error)
-	// GetOwned returns an active storage record owned by the current user, or ErrStorageNotFound.
-	GetOwned(ctx *gin.Context, storageID uint64) (*models.Storages, error)
-	// Uploads stores every file of the form. Each file is checked against the limits and
-	// AllowedMime before anything is written; if any file fails, nothing is kept.
+	// GetReadable returns an active record the current user may read: their own, internal or public.
+	GetReadable(ctx *gin.Context, storageID uint64) (*models.Storages, error)
+	OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
+	// GetPublic returns an active public record; no user is needed.
+	GetPublic(ctx *gin.Context, storageID uint64) (*models.Storages, error)
+	OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
+	// OpenShared opens an active shared record by its share token. The route requires a login.
+	OpenShared(ctx *gin.Context, token string) (*models.Storages, *os.File, func(), error)
+	// Share creates a share link for a record owned by the current user (ErrNotShareable if its
+	// file type can't be shared). Sharing a shared record returns its current token.
+	Share(ctx *gin.Context, storageID uint64) (storageModel *models.Storages, token string, err error)
+	// Unshare clears the share link of a record owned by the current user; old links stop working.
+	Unshare(ctx *gin.Context, storageID uint64) (*models.Storages, error)
+	// Uploads stores every file of the form. Each file is checked against the limits and its file
+	// type's rule before anything is written; if any file fails, nothing is kept.
 	Uploads(ctx *gin.Context, form *multipart.Form, limits multipartLimits) ([]models.Storages, error)
 	CreateStorage(ctx *gin.Context, storageModel models.Storages) (*models.Storages, error)
-	GetList(ctx *gin.Context, page, limit int) ([]models.Storages, *paginator.Pagination, error)
-	// OpenOwned opens the stored file of a storage record owned by the current user. The returned
-	// close func must always be called; for S3/GCS it also removes the temp copy.
-	OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
+	// GetList returns the current user's own records; visibility "" means all.
+	GetList(ctx *gin.Context, visibility string, page, limit int) ([]models.Storages, *paginator.Pagination, error)
 }
 
 // UploadHook runs after storage records are saved by an upload (multipart or WebSocket), for
@@ -39,10 +49,12 @@ type UploadHook func(ctx *gin.Context, saved []models.Storages)
 type service struct {
 	repo  Repository
 	hooks []UploadHook
+	// userID returns the current user's id; tests replace it to skip the Redis session.
+	userID func(ctx *gin.Context) (uint64, error)
 }
 
 func NewService(repo Repository, hooks ...UploadHook) Service {
-	return service{repo: repo, hooks: hooks}
+	return service{repo: repo, hooks: hooks, userID: sessionUserID}
 }
 
 func (s service) runHooks(ctx *gin.Context, saved []models.Storages) {
@@ -51,12 +63,15 @@ func (s service) runHooks(ctx *gin.Context, saved []models.Storages) {
 	}
 }
 
-func (s service) GetDetail(ctx *gin.Context, storageID uint64) (*models.Storages, bool, error) {
-	return s.repo.GetDetail(ctx, storageID)
-}
-
 func (s service) CreateStorage(ctx *gin.Context, storageModel models.Storages) (*models.Storages, error) {
 	storageModel.OriginalFilename = SanitizeFilename(storageModel.OriginalFilename)
+	if storageModel.Visibility == "" {
+		storageModel.Visibility = constant.VisibilityPrivate
+		if rule, ok := LookupFileType(storageModel.Type); ok {
+			storageModel.Visibility = rule.Visibility
+		}
+	}
+	storageModel.ShareToken = nil
 	results, err := s.repo.Create(ctx, []models.Storages{storageModel})
 	if err != nil {
 		return nil, err
@@ -67,16 +82,21 @@ func (s service) CreateStorage(ctx *gin.Context, storageModel models.Storages) (
 	}
 
 	s.runHooks(ctx, results)
+	withPublicIDs(results)
 	return &results[0], nil
 }
 
 func (s service) Uploads(ctx *gin.Context, form *multipart.Form, limits multipartLimits) ([]models.Storages, error) {
 	// checked before anything is written: the file type becomes a folder in the storage path
 	fileTypes := form.Value["file_types"]
-	if len(fileTypes) == 0 || !ValidFileType(fileTypes[0]) {
+	if len(fileTypes) == 0 {
 		return nil, ErrInvalidFileType
 	}
 	fileType := fileTypes[0]
+	rule, ok := LookupFileType(fileType)
+	if !ok {
+		return nil, ErrInvalidFileType
+	}
 
 	var files []*multipart.FileHeader
 	for _, headers := range form.File {
@@ -91,7 +111,7 @@ func (s service) Uploads(ctx *gin.Context, form *multipart.Form, limits multipar
 
 	// validate every file first, so a rejected file does not leave the earlier ones behind
 	for _, file := range files {
-		if err := checkUpload(file, limits.MaxFileBytes); err != nil {
+		if err := checkUpload(file, limits.MaxFileBytes, rule); err != nil {
 			return nil, err
 		}
 	}
@@ -121,6 +141,7 @@ func (s service) Uploads(ctx *gin.Context, form *multipart.Form, limits multipar
 			OriginalFilename: SanitizeFilename(storageData.OriginalFilename),
 			Status:           constant.StatusActive,
 			CreatedBy:        models.IDType(userID),
+			Visibility:       rule.Visibility,
 		})
 	}
 
@@ -131,13 +152,14 @@ func (s service) Uploads(ctx *gin.Context, form *multipart.Form, limits multipar
 	}
 
 	s.runHooks(ctx, results)
+	withPublicIDs(results)
 	return results, nil
 }
 
 var errUploadFailed = errors.New("failed to upload your files, please try again")
 
-// checkUpload rejects a file that is too large or whose sniffed type is not allowed.
-func checkUpload(file *multipart.FileHeader, maxBytes int64) error {
+// checkUpload rejects a file that is too large or whose sniffed type the file type does not accept.
+func checkUpload(file *multipart.FileHeader, maxBytes int64, rule FileTypeRule) error {
 	if file.Size > maxBytes {
 		return ErrFileTooLarge
 	} else if file.Size == 0 {
@@ -156,7 +178,7 @@ func checkUpload(file *multipart.FileHeader, maxBytes int64) error {
 		return errUploadFailed
 	}
 
-	if contentType, _ := storages.DetectContentType(head[:n], file.Filename); !AllowedMime(contentType) {
+	if contentType, _ := storages.DetectContentType(head[:n], file.Filename); !rule.Accepts(contentType) {
 		return ErrFileNotAllowed
 	}
 	return nil
@@ -193,6 +215,10 @@ func newStorageBase(file *multipart.FileHeader, fileType string) *storages.Stora
 }
 
 func (s service) currentUserID(ctx *gin.Context) (uint64, error) {
+	return s.userID(ctx)
+}
+
+func sessionUserID(ctx *gin.Context) (uint64, error) {
 	uuid, _ := ctx.Get("uuid")
 	uuidString, _ := uuid.(string)
 
@@ -204,18 +230,89 @@ func (s service) currentUserID(ctx *gin.Context) (uint64, error) {
 	return currentUser.ID.Uint64(), nil
 }
 
-func (s service) GetList(ctx *gin.Context, page, limit int) ([]models.Storages, *paginator.Pagination, error) {
+func (s service) GetList(ctx *gin.Context, visibility string, page, limit int) ([]models.Storages, *paginator.Pagination, error) {
 	userID, err := s.currentUserID(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return s.repo.GetList(ctx, userID, page, limit)
+	items, pagination, err := s.repo.GetList(ctx, userID, visibility, page, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	withPublicIDs(items)
+	return items, pagination, nil
 }
 
 var ErrStorageNotFound = fmt.Errorf("file not found")
 
-func (s service) GetOwned(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
+// canRead reports whether userID may read the record through the logged-in routes. Shared records
+// are not readable here without the token: only through OpenShared.
+func canRead(storageModel *models.Storages, userID uint64) bool {
+	if storageModel.Status != constant.StatusActive {
+		return false
+	} else if storageModel.CreatedBy.Uint64() == userID {
+		return true
+	}
+
+	return storageModel.Visibility == constant.VisibilityInternal || storageModel.Visibility == constant.VisibilityPublic
+}
+
+func (s service) GetReadable(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
+	userID, err := s.currentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	storageModel, notFound, err := s.repo.GetDetail(ctx, storageID)
+	if err != nil {
+		return nil, err
+	} else if notFound || !canRead(storageModel, userID) {
+		return nil, ErrStorageNotFound
+	}
+
+	withPublicID(storageModel)
+	return storageModel, nil
+}
+
+func (s service) OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+	return openRecord(s.GetReadable(ctx, storageID))
+}
+
+func (s service) GetPublic(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
+	storageModel, notFound, err := s.repo.GetDetail(ctx, storageID)
+	if err != nil {
+		return nil, err
+	} else if notFound || storageModel.Status != constant.StatusActive || storageModel.Visibility != constant.VisibilityPublic {
+		return nil, ErrStorageNotFound
+	}
+
+	withPublicID(storageModel)
+	return storageModel, nil
+}
+
+func (s service) OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+	return openRecord(s.GetPublic(ctx, storageID))
+}
+
+func (s service) OpenShared(ctx *gin.Context, token string) (*models.Storages, *os.File, func(), error) {
+	if !validShareTokenFormat(token) {
+		return nil, nil, nil, ErrStorageNotFound
+	}
+
+	storageModel, notFound, err := s.repo.GetByShareToken(ctx, token)
+	if err != nil {
+		return nil, nil, nil, err
+	} else if notFound {
+		return nil, nil, nil, ErrStorageNotFound
+	}
+
+	return openRecord(storageModel, nil)
+}
+
+// getOwned returns an active record owned by the current user, or ErrStorageNotFound.
+func (s service) getOwned(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
 	userID, err := s.currentUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -234,8 +331,54 @@ func (s service) GetOwned(ctx *gin.Context, storageID uint64) (*models.Storages,
 	return storageModel, nil
 }
 
-func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
-	storageModel, err := s.GetOwned(ctx, storageID)
+func (s service) Share(ctx *gin.Context, storageID uint64) (*models.Storages, string, error) {
+	storageModel, err := s.getOwned(ctx, storageID)
+	if err != nil {
+		return nil, "", err
+	}
+
+	if storageModel.Visibility == constant.VisibilityShared && storageModel.ShareToken != nil {
+		return storageModel, *storageModel.ShareToken, nil
+	}
+
+	// only a private record of a shareable type: the type decides, not the caller
+	rule, ok := LookupFileType(storageModel.Type)
+	if !ok || !rule.Shareable || storageModel.Visibility != constant.VisibilityPrivate {
+		return nil, "", ErrNotShareable
+	}
+
+	token, err := newShareToken()
+	if err != nil {
+		return nil, "", err
+	}
+
+	if err = s.repo.UpdateShare(ctx, storageID, constant.VisibilityShared, &token); err != nil {
+		return nil, "", err
+	}
+
+	storageModel.Visibility = constant.VisibilityShared
+	storageModel.ShareToken = &token
+	return storageModel, token, nil
+}
+
+func (s service) Unshare(ctx *gin.Context, storageID uint64) (*models.Storages, error) {
+	storageModel, err := s.getOwned(ctx, storageID)
+	if err != nil {
+		return nil, err
+	} else if storageModel.Visibility != constant.VisibilityShared {
+		return storageModel, nil
+	}
+
+	if err = s.repo.UpdateShare(ctx, storageID, constant.VisibilityPrivate, nil); err != nil {
+		return nil, err
+	}
+
+	storageModel.Visibility = constant.VisibilityPrivate
+	storageModel.ShareToken = nil
+	return storageModel, nil
+}
+
+func openRecord(storageModel *models.Storages, err error) (*models.Storages, *os.File, func(), error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -246,6 +389,19 @@ func (s service) OpenOwned(ctx *gin.Context, storageID uint64) (*models.Storages
 	}
 
 	return storageModel, file, closeFile, nil
+}
+
+// withPublicID fills in PublicID for a public record, so clients can build the no-login URLs.
+func withPublicID(storageModel *models.Storages) {
+	if storageModel.Visibility == constant.VisibilityPublic {
+		storageModel.PublicID = SignPublicID(storageModel.ID.Uint64())
+	}
+}
+
+func withPublicIDs(storageModels []models.Storages) {
+	for i := range storageModels {
+		withPublicID(&storageModels[i])
+	}
 }
 
 // OpenStoredFile opens the bytes of a storage record from the configured backend, for callers

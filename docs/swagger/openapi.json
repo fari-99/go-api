@@ -2173,6 +2173,57 @@
                 ]
             }
         },
+        "/public/storages/{publicID}/content": {
+            "get": {
+                "description": "Only for records with visibility public; the id is the record's public_id.",
+                "parameters": [
+                    {
+                        "description": "public_id of the storage",
+                        "in": "path",
+                        "name": "publicID",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "1 to force download",
+                        "in": "query",
+                        "name": "download",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Get public file content (no login)",
+                "tags": [
+                    "storages"
+                ]
+            }
+        },
         "/roles/": {
             "get": {
                 "parameters": [
@@ -2743,6 +2794,62 @@
                 ]
             }
         },
+        "/shared/storages/{shareToken}/content": {
+            "get": {
+                "description": "Any logged-in user holding the share link of a shared record. Unknown or revoked links get 404.",
+                "parameters": [
+                    {
+                        "description": "Share token",
+                        "in": "path",
+                        "name": "shareToken",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "1 to force download",
+                        "in": "query",
+                        "name": "download",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get shared file content",
+                "tags": [
+                    "storages"
+                ]
+            }
+        },
         "/state-machine/change-state": {
             "post": {
                 "responses": {
@@ -2795,6 +2902,7 @@
         },
         "/storages": {
             "get": {
+                "description": "The current user's own files, newest first.",
                 "parameters": [
                     {
                         "description": "Page (default 1)",
@@ -2811,6 +2919,14 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "description": "Filter: private, shared, internal or public",
+                        "in": "query",
+                        "name": "visibility",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -2823,6 +2939,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
                     },
                     "500": {
                         "content": {
@@ -2846,40 +2972,16 @@
                 ]
             }
         },
-        "/storages/s3-policy": {
-            "post": {
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/helpers.Response"
-                                }
-                            }
-                        },
-                        "description": "OK"
-                    }
-                },
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "summary": "Get S3 upload policy",
-                "tags": [
-                    "storages"
-                ]
-            }
-        },
         "/storages/upload": {
             "post": {
+                "description": "Up to UPLOAD_MAX_FILES files (default 10) of at most UPLOAD_MAX_FILE_MB each (default 8).\nThe type is sniffed from the content and must be accepted by file_types:\ndocuments (PDF, text/CSV, Office Open XML, OpenDocument), media (audio, video),\navatars, logos, products (images), attachments (any allowed type); else file_not_allowed.\nfile_types also sets the visibility: avatars internal, logos and products public, the rest private.",
                 "requestBody": {
                     "content": {
                         "multipart/form-data": {
                             "schema": {
                                 "properties": {
                                     "file_types": {
-                                        "description": "Storage folder, 1-50 letters (a-z, A-Z), _ or -",
+                                        "description": "documents, attachments, media, avatars, logos or products",
                                         "type": "string",
                                         "x-formData-name": "file_types"
                                     }
@@ -2912,6 +3014,16 @@
                             }
                         },
                         "description": "Bad Request"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Request Entity Too Large"
                     }
                 },
                 "security": [
@@ -2919,7 +3031,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "summary": "Upload files (multipart, max 8MB)",
+                "summary": "Upload files (multipart)",
                 "tags": [
                     "storages"
                 ]
@@ -3044,6 +3156,7 @@
         },
         "/storages/{storageID}": {
             "get": {
+                "description": "Readable by the owner, and by any logged-in user when visibility is internal or public;\nanyone else gets 404. Public records carry public_id for the no-login routes.",
                 "parameters": [
                     {
                         "description": "Storage ID",
@@ -3051,7 +3164,7 @@
                         "name": "storageID",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer"
                         }
                     }
                 ],
@@ -3087,6 +3200,11 @@
                         "description": "Not Found"
                     }
                 },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "summary": "Get storage detail",
                 "tags": [
                     "storages"
@@ -3095,6 +3213,7 @@
         },
         "/storages/{storageID}/content": {
             "get": {
+                "description": "Readable by the owner, and by any logged-in user when visibility is internal or public.",
                 "parameters": [
                     {
                         "description": "Storage ID",
@@ -3158,11 +3277,124 @@
                 ]
             }
         },
-        "/storages/{storageID}/{methodType}/{imageSize}": {
-            "get": {
+        "/storages/{storageID}/share": {
+            "delete": {
+                "description": "Owner only. The file goes back to private and old links get 404. A file that is not shared is left as it is.",
                 "parameters": [
                     {
-                        "description": "Encrypted storage ID",
+                        "description": "Storage ID",
+                        "in": "path",
+                        "name": "storageID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Revoke a share link",
+                "tags": [
+                    "storages"
+                ]
+            },
+            "post": {
+                "description": "Owner only. Allowed for private files of a shareable file type (documents, attachments, media).\nThe link (shared/storages/{share_token}/content) works for any logged-in user until it is revoked.\nSharing an already shared file returns its current link.",
+                "parameters": [
+                    {
+                        "description": "Storage ID",
+                        "in": "path",
+                        "name": "storageID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Create a share link",
+                "tags": [
+                    "storages"
+                ]
+            }
+        },
+        "/storages/{storageID}/{methodType}/{imageSize}": {
+            "get": {
+                "description": "Only for public images; the id is the record's public_id.",
+                "parameters": [
+                    {
+                        "description": "public_id of the storage",
                         "in": "path",
                         "name": "storageID",
                         "required": true,
@@ -3222,7 +3454,7 @@
                         "description": "Not Found"
                     }
                 },
-                "summary": "Get resized image",
+                "summary": "Get resized image (no login)",
                 "tags": [
                     "storages"
                 ]

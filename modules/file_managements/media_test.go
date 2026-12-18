@@ -366,3 +366,35 @@ func TestMediaProcessorFromEnv(t *testing.T) {
 		t.Errorf("media mime helpers")
 	}
 }
+
+func TestLocalMediaStoreDerivedVisibility(t *testing.T) {
+	t.Setenv("LOCAL_STORAGE_PATH", t.TempDir())
+	repo, _ := newTestRepo(t)
+	store := localMediaStore{repo: repo}
+	token := "source-token"
+
+	cases := map[string]string{
+		constant.VisibilityPrivate:  constant.VisibilityPrivate,
+		constant.VisibilityShared:   constant.VisibilityPrivate, // the share link belongs to the source only
+		constant.VisibilityInternal: constant.VisibilityInternal,
+		constant.VisibilityPublic:   constant.VisibilityPublic,
+	}
+	for source, want := range cases {
+		output := filepath.Join(t.TempDir(), "output.m4a")
+		if err := os.WriteFile(output, []byte("audio"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		saved, err := store.Save(context.Background(), models.Storages{
+			Type: "media", OriginalFilename: "a.wav", CreatedBy: testUserID, Visibility: source, ShareToken: &token,
+		}, output, ".m4a", "audio/mp4")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stored, _, err := repo.GetStorage(context.Background(), saved.ID.Uint64())
+		if err != nil || stored.Visibility != want || stored.ShareToken != nil {
+			t.Errorf("source %s: stored %+v, err %v, want visibility %s and no token", source, stored, err, want)
+		}
+	}
+}

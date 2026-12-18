@@ -1212,6 +1212,34 @@ paths:
       summary: Update RBAC policy
       tags:
       - permissions
+  /public/storages/{publicID}/content:
+    get:
+      description: Only for records with visibility public; the id is the record's
+        public_id.
+      parameters:
+      - description: public_id of the storage
+        in: path
+        name: publicID
+        required: true
+        type: string
+      - description: 1 to force download
+        in: query
+        name: download
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      summary: Get public file content (no login)
+      tags:
+      - storages
   /roles/:
     get:
       parameters:
@@ -1516,6 +1544,36 @@ paths:
       summary: Update security camera
       tags:
       - security-cameras
+  /shared/storages/{shareToken}/content:
+    get:
+      description: Any logged-in user holding the share link of a shared record. Unknown
+        or revoked links get 404.
+      parameters:
+      - description: Share token
+        in: path
+        name: shareToken
+        required: true
+        type: string
+      - description: 1 to force download
+        in: query
+        name: download
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Get shared file content
+      tags:
+      - storages
   /state-machine/change-state:
     post:
       produces:
@@ -1546,6 +1604,7 @@ paths:
       - state-machine
   /storages:
     get:
+      description: The current user's own files, newest first.
       parameters:
       - description: Page (default 1)
         in: query
@@ -1555,11 +1614,19 @@ paths:
         in: query
         name: limit
         type: integer
+      - description: 'Filter: private, shared, internal or public'
+        in: query
+        name: visibility
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "400":
+          description: Bad Request
           schema:
             $ref: '#/definitions/helpers.Response'
         "500":
@@ -1573,12 +1640,15 @@ paths:
       - storages
   /storages/{storageID}:
     get:
+      description: |-
+        Readable by the owner, and by any logged-in user when visibility is internal or public;
+        anyone else gets 404. Public records carry public_id for the no-login routes.
       parameters:
       - description: Storage ID
         in: path
         name: storageID
         required: true
-        type: string
+        type: integer
       produces:
       - application/json
       responses:
@@ -1594,13 +1664,16 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
       summary: Get storage detail
       tags:
       - storages
   /storages/{storageID}/{methodType}/{imageSize}:
     get:
+      description: Only for public images; the id is the record's public_id.
       parameters:
-      - description: Encrypted storage ID
+      - description: public_id of the storage
         in: path
         name: storageID
         required: true
@@ -1630,11 +1703,13 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/helpers.Response'
-      summary: Get resized image
+      summary: Get resized image (no login)
       tags:
       - storages
   /storages/{storageID}/content:
     get:
+      description: Readable by the owner, and by any logged-in user when visibility
+        is internal or public.
       parameters:
       - description: Storage ID
         in: path
@@ -1665,8 +1740,16 @@ paths:
       summary: Get file content
       tags:
       - storages
-  /storages/s3-policy:
-    post:
+  /storages/{storageID}/share:
+    delete:
+      description: Owner only. The file goes back to private and old links get 404.
+        A file that is not shared is left as it is.
+      parameters:
+      - description: Storage ID
+        in: path
+        name: storageID
+        required: true
+        type: integer
       produces:
       - application/json
       responses:
@@ -1674,17 +1757,62 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/helpers.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
       security:
       - BearerAuth: []
-      summary: Get S3 upload policy
+      summary: Revoke a share link
+      tags:
+      - storages
+    post:
+      description: |-
+        Owner only. Allowed for private files of a shareable file type (documents, attachments, media).
+        The link (shared/storages/{share_token}/content) works for any logged-in user until it is revoked.
+        Sharing an already shared file returns its current link.
+      parameters:
+      - description: Storage ID
+        in: path
+        name: storageID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.Response'
+      security:
+      - BearerAuth: []
+      summary: Create a share link
       tags:
       - storages
   /storages/upload:
     post:
       consumes:
       - multipart/form-data
+      description: |-
+        Up to UPLOAD_MAX_FILES files (default 10) of at most UPLOAD_MAX_FILE_MB each (default 8).
+        The type is sniffed from the content and must be accepted by file_types:
+        documents (PDF, text/CSV, Office Open XML, OpenDocument), media (audio, video),
+        avatars, logos, products (images), attachments (any allowed type); else file_not_allowed.
+        file_types also sets the visibility: avatars internal, logos and products public, the rest private.
       parameters:
-      - description: Storage folder, 1-50 letters (a-z, A-Z), _ or -
+      - description: documents, attachments, media, avatars, logos or products
         in: formData
         name: file_types
         required: true
@@ -1700,9 +1828,13 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/helpers.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/helpers.Response'
       security:
       - BearerAuth: []
-      summary: Upload files (multipart, max 8MB)
+      summary: Upload files (multipart)
       tags:
       - storages
   /storages/ws-token:

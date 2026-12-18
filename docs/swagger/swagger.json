@@ -1491,6 +1491,47 @@
                 }
             }
         },
+        "/public/storages/{publicID}/content": {
+            "get": {
+                "description": "Only for records with visibility public; the id is the record's public_id.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "storages"
+                ],
+                "summary": "Get public file content (no login)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "public_id of the storage",
+                        "name": "publicID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "1 to force download",
+                        "name": "download",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/roles/": {
             "get": {
                 "security": [
@@ -1976,6 +2017,52 @@
                 }
             }
         },
+        "/shared/storages/{shareToken}/content": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Any logged-in user holding the share link of a shared record. Unknown or revoked links get 404.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "storages"
+                ],
+                "summary": "Get shared file content",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Share token",
+                        "name": "shareToken",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "1 to force download",
+                        "name": "download",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/state-machine/change-state": {
             "post": {
                 "security": [
@@ -2031,6 +2118,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "The current user's own files, newest first.",
                 "produces": [
                     "application/json"
                 ],
@@ -2050,6 +2138,12 @@
                         "description": "Page size (default 20)",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter: private, shared, internal or public",
+                        "name": "visibility",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2059,32 +2153,14 @@
                             "$ref": "#/definitions/helpers.Response"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
-                    }
-                }
-            }
-        },
-        "/storages/s3-policy": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "storages"
-                ],
-                "summary": "Get S3 upload policy",
-                "responses": {
-                    "200": {
-                        "description": "OK",
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
@@ -2099,6 +2175,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Up to UPLOAD_MAX_FILES files (default 10) of at most UPLOAD_MAX_FILE_MB each (default 8).\nThe type is sniffed from the content and must be accepted by file_types:\ndocuments (PDF, text/CSV, Office Open XML, OpenDocument), media (audio, video),\navatars, logos, products (images), attachments (any allowed type); else file_not_allowed.\nfile_types also sets the visibility: avatars internal, logos and products public, the rest private.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -2108,11 +2185,11 @@
                 "tags": [
                     "storages"
                 ],
-                "summary": "Upload files (multipart, max 8MB)",
+                "summary": "Upload files (multipart)",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Storage folder, 1-50 letters (a-z, A-Z), _ or -",
+                        "description": "documents, attachments, media, avatars, logos or products",
                         "name": "file_types",
                         "in": "formData",
                         "required": true
@@ -2127,6 +2204,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
@@ -2229,6 +2312,12 @@
         },
         "/storages/{storageID}": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Readable by the owner, and by any logged-in user when visibility is internal or public;\nanyone else gets 404. Public records carry public_id for the no-login routes.",
                 "produces": [
                     "application/json"
                 ],
@@ -2238,7 +2327,7 @@
                 "summary": "Get storage detail",
                 "parameters": [
                     {
-                        "type": "string",
+                        "type": "integer",
                         "description": "Storage ID",
                         "name": "storageID",
                         "in": "path",
@@ -2274,6 +2363,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Readable by the owner, and by any logged-in user when visibility is internal or public.",
                 "produces": [
                     "application/octet-stream"
                 ],
@@ -2318,19 +2408,110 @@
                 }
             }
         },
+        "/storages/{storageID}/share": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Allowed for private files of a shareable file type (documents, attachments, media).\nThe link (shared/storages/{share_token}/content) works for any logged-in user until it is revoked.\nSharing an already shared file returns its current link.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "storages"
+                ],
+                "summary": "Create a share link",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Storage ID",
+                        "name": "storageID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. The file goes back to private and old links get 404. A file that is not shared is left as it is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "storages"
+                ],
+                "summary": "Revoke a share link",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Storage ID",
+                        "name": "storageID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/storages/{storageID}/{methodType}/{imageSize}": {
             "get": {
+                "description": "Only for public images; the id is the record's public_id.",
                 "produces": [
                     "image/*"
                 ],
                 "tags": [
                     "storages"
                 ],
-                "summary": "Get resized image",
+                "summary": "Get resized image (no login)",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Encrypted storage ID",
+                        "description": "public_id of the storage",
                         "name": "storageID",
                         "in": "path",
                         "required": true

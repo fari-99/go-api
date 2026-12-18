@@ -19,7 +19,7 @@ type contentService struct {
 	path  string
 }
 
-func (c *contentService) OpenOwned(_ *gin.Context, id uint64) (*models.Storages, *os.File, func(), error) {
+func (c *contentService) OpenReadable(_ *gin.Context, id uint64) (*models.Storages, *os.File, func(), error) {
 	if c.model == nil || id != 1 {
 		return nil, nil, nil, ErrStorageNotFound
 	}
@@ -103,7 +103,7 @@ type detailService struct {
 	model *models.Storages
 }
 
-func (d *detailService) GetOwned(_ *gin.Context, id uint64) (*models.Storages, error) {
+func (d *detailService) GetReadable(_ *gin.Context, id uint64) (*models.Storages, error) {
 	if d.model == nil || id != 7 {
 		return nil, ErrStorageNotFound
 	}

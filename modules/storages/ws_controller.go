@@ -138,6 +138,7 @@ type wsUpload struct {
 	id       uint32
 	fileName string
 	fileType string
+	rule     FileTypeRule
 	declared int64
 	received int64 // read loop only
 	ended    bool  // read loop only
@@ -264,8 +265,8 @@ func (w *wsConn) handleStart(msg controlMessage) {
 	case duplicate:
 		w.sendError(msg.ID, "duplicate_id", "an upload with this id is already in progress")
 		return
-	case !ValidFileType(msg.FileType): // stricter than wsstorage.ValidFileType: no digits
-		w.sendError(msg.ID, "invalid_file_type", "file_type is invalid")
+	case !knownFileType(msg.FileType):
+		w.sendError(msg.ID, "invalid_file_type", ErrInvalidFileType.Error())
 		return
 	case msg.FileName == "":
 		w.sendError(msg.ID, "invalid_file_name", "file_name is required")
@@ -290,6 +291,7 @@ func (w *wsConn) handleStart(msg controlMessage) {
 		id:       msg.ID,
 		fileName: msg.FileName,
 		fileType: msg.FileType,
+		rule:     fileTypeRules[msg.FileType],
 		declared: msg.Size,
 		chunks:   make(chan []byte, chunkQueueSize),
 		cancel:   cancel,
@@ -324,7 +326,7 @@ func (w *wsConn) runUpload(ctx context.Context, upload *wsUpload, session *wsaut
 	// sniff the first bytes before anything is stored; the same bytes are then passed on
 	body := bufio.NewReaderSize(&chunkReader{ctx: ctx, chunks: upload.chunks}, 4096)
 	if head, _ := body.Peek(3072); len(head) > 0 {
-		if contentType, _ := gohelperstorages.DetectContentType(head, upload.fileName); !AllowedMime(contentType) {
+		if contentType, _ := gohelperstorages.DetectContentType(head, upload.fileName); !upload.rule.Accepts(contentType) {
 			w.sendError(upload.id, "file_not_allowed", ErrFileNotAllowed.Error())
 			return
 		}
@@ -361,6 +363,7 @@ func (w *wsConn) runUpload(ctx context.Context, upload *wsUpload, session *wsaut
 		OriginalFilename: result.OriginalFilename,
 		Status:           constant.StatusActive,
 		CreatedBy:        models.IDType(createdBy),
+		Visibility:       upload.rule.Visibility,
 	})
 	if err != nil {
 		log.Printf("ws upload: save storage record failed, id := %d, err := %s", upload.id, err.Error())

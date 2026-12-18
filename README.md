@@ -225,15 +225,42 @@ To debug a failed query, look in the server log for lines starting with `error d
 `POST /storages/upload` (multipart) and `GET /ws/storages/upload` (WebSocket) share the same rules, in `modules/storages/upload_rules.go`:
 
 - **The content decides the type.** The MIME type and the stored extension are sniffed from the file's bytes (`storages.DetectContentType` in go-helper), never taken from the client. A file named `photo.jpg` that is really HTML is treated as HTML.
-- **Allowlist.** Images (jpeg, png, gif, webp), PDF, plain text/CSV, Office Open XML (docx, xlsx, pptx), OpenDocument, audio and video. Anything else is rejected with `file_not_allowed`, including legacy `.doc/.xls/.ppt`, SVG, HTML, archives and executables. To accept another type, add it to `allowedMimes`.
+- **Allowlist.** Images (jpeg, png, gif, webp), PDF, plain text/CSV, Office Open XML (docx, xlsx, pptx), OpenDocument, audio and video. Anything else is rejected with `file_not_allowed`, including legacy `.doc/.xls/.ppt`, SVG, HTML, archives and executables. To accept another type, add it to `allowedMimes`. Each file type narrows this further (see below).
 - **Limits.** `UPLOAD_MAX_FILE_MB` (default 8) per file and `UPLOAD_MAX_FILES` (default 10) per request. The whole body is capped too (413 `request_too_large`). WebSocket uploads use `WS_UPLOAD_MAX_FILE_MB`.
 - **All or nothing.** Every file is checked before anything is written. If one file or the DB insert fails, the files already written are removed.
-- **Owner only.** `GET /storages/{id}` and `/storages/{id}/content` return 404 for files you don't own. Only the resize route `/storages/{encrypted id}/{method}/{size}` is public.
+- **Visibility** decides who can read a file. See below.
 - **Images** are checked against a 40 MP limit before decoding (decompression bombs), and multipart image uploads are re-encoded to JPEG.
 - **Storage path.** `LOCAL_STORAGE_PATH=/data/storages` is outside the source tree on purpose, so the file watcher, `swag` and `go ... ./...` never pick up uploaded files. Don't point it back inside the repo.
 
+### File types and visibility
+`file_types` must be one of the fixed types in `modules/storages/file_types.go`. Unknown values are rejected with `invalid_file_type`. The type limits which content is accepted and sets the record's `visibility`. The client can't choose visibility.
+
+| file_type | accepts | visibility | shareable |
+|---|---|---|---|
+| `documents` | PDF, text/CSV, Office Open XML, OpenDocument | private | yes |
+| `attachments` | anything in the allowlist | private | yes |
+| `media` | audio, video | private | yes |
+| `avatars` | images | internal | no |
+| `logos` | images | public | no |
+| `products` | images | public | no |
+
+| visibility | who can read |
+|---|---|
+| `private` | owner only |
+| `shared` | owner, plus **logged-in** users who have the share link |
+| `internal` | any logged-in user |
+| `public` | anyone, no login |
+
+- **Copied at upload.** Visibility is stored on the record (`storages.visibility`), so changing a rule only affects new uploads. Records from before this change, and records with an old free-form type, are `private`. Transcoded copies take the source's visibility; a `shared` source gives a `private` copy.
+- **Sharing.** `POST /storages/{id}/share` (owner, private file of a shareable type) sets `shared` and returns `share_token` and `share_path` (`/shared/storages/{token}/content`). Sharing a shared file returns its current link. `DELETE /storages/{id}/share` goes back to `private`, and old links return 404. The token is never included in detail or list responses.
+- **Logged-in routes.** `GET /storages/{id}` and `/storages/{id}/content` work for the owner and, for `internal`/`public` files, for any logged-in user. `shared` files open by id for the owner only, and for others only through the link. `GET /storages` lists only your own files (`?visibility=` filters).
+- **No-login routes.** `/public/storages/{public_id}/content` and the resize route `/storages/{public_id}/{method}/{size}` serve `public` files only, with `Cache-Control: public`. `public_id` is returned on public records. It is `<id base36>.<HMAC>`, keyed by `KEY_RANDOM_IMAGE`, so it can't be forged or enumerated. Changing the key breaks existing public URLs. The old "encrypted id" in the resize route is gone: it used a public key (`sha256("")`) with a fixed nonce, so anyone could forge it.
+- **Errors.** Everything a caller may not read returns 404, so ids can't be probed. The share and shared routes go through `authorized`, so roles need RBAC policies for `/storages/{id}/share` (POST, DELETE) and `/shared/storages/{token}/content` (GET).
+- **Schema.** `V6__storages_visibility.sql` in the `database-migration` repo adds `visibility` and `share_token`.
+- **Later.** When users belong to companies, `shared` can be limited to the owner's company without adding a new level.
+
 ### Upload security TODO
-- [ ] **Malware scanning (ClamAV).** Add an `UploadHook` that saves new records as pending and marks them active only after `clamd` reports clean. Infected files should be deleted and flagged. `OpenOwned`/`GetOwned` already refuse non-active records. Until then, macro documents that sniff as docx (`.docm`) are accepted. The `clamav` container is tracked in the main-project README ("Upload storage security TODO").
+- [ ] **Malware scanning (ClamAV).** Add an `UploadHook` that saves new records as pending and marks them active only after `clamd` reports clean. Infected files should be deleted and flagged. The storages read paths (`canRead`, `GetPublic`, `GetByShareToken`) already refuse non-active records. Until then, macro documents that sniff as docx (`.docm`) are accepted. The `clamav` container is tracked in the main-project README ("Upload storage security TODO").
 - [ ] **Per-user rate limit for multipart uploads.** WebSocket uploads already get a concurrency slot per user (`WS_UPLOAD_MAX_CONCURRENT`); multipart has none.
 - [ ] **Orphans on S3/GCS.** `removeStoredFiles` can only delete local files and only logs for buckets. Add a delete call to go-helper, or a bucket lifecycle rule for objects with no DB record.
 - [ ] **Fix old image records** (optional). Multipart images uploaded before go-helper v1.8.2 are JPEG on disk but recorded as `image/png`/`image/gif`:

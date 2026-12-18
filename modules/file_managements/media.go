@@ -355,6 +355,7 @@ func (s localMediaStore) Save(ctx context.Context, source models.Storages, outpu
 		OriginalFilename: convertedFilename(source.OriginalFilename, ext),
 		Status:           constant.StatusActive,
 		CreatedBy:        source.CreatedBy,
+		Visibility:       storages.DerivedVisibility(source.Visibility),
 	}
 
 	if err := s.repo.CreateStorage(ctx, &storageModel, systemActorID); err != nil {

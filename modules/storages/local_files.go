@@ -23,12 +23,10 @@ func IsLocalDriver() bool {
 
 var fileTypePattern = regexp.MustCompile(`^[A-Za-z_-]{1,50}$`)
 
-// ErrInvalidFileType is returned when an upload's file type is not 1-50 letters, "_" or "-".
-var ErrInvalidFileType = errors.New("file_types must be 1-50 characters of letters (a-z, A-Z), \"_\" or \"-\"")
-
 // ValidFileType reports whether fileType is 1-50 ASCII letters, "_" or "-" (no digits). The file type
 // is used as a folder name in the storage path, so anything else (dots, slashes, ...) could escape
-// the storage folder.
+// the storage folder. Uploads are stricter (LookupFileType); this check stays for server-made files
+// of records stored before the file types were fixed.
 func ValidFileType(fileType string) bool {
 	return fileTypePattern.MatchString(fileType)
 }

@@ -78,7 +78,7 @@ func postUpload(t *testing.T, limits multipartLimits, parts ...uploadPart) *http
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	_ = writer.WriteField("file_types", "docs")
+	_ = writer.WriteField("file_types", "documents")
 	for _, part := range parts {
 		w, _ := writer.CreateFormFile("file", part.name)
 		_, _ = w.Write(part.content)

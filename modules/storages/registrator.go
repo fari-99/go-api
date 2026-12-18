@@ -13,12 +13,9 @@ func NewRegistrator(app *gin.RouterGroup, service Service, authHandler gin.Handl
 	log.Println("Setup Storage router")
 	control := controller{service: service, limits: multipartLimitsFromEnv()}
 
-	// Storages Endpoint collection
-	publicStorage := app.Group("/storages")
-	{
-		// public on purpose: the storage id in the path is encrypted (KEY_RANDOM_IMAGE)
-		publicStorage.GET("/:storageID/:methodType/:imageSize", control.GetImages)
-	}
+	// No login, public records only. The id in the path is the signed public_id (KEY_RANDOM_IMAGE).
+	app.GET("/storages/:storageID/:methodType/:imageSize", control.GetImages)
+	app.GET("/public/storages/:publicID/content", control.PublicContentAction)
 
 	privateStorage := app.Group("/storages")
 	{
@@ -26,7 +23,12 @@ func NewRegistrator(app *gin.RouterGroup, service Service, authHandler gin.Handl
 		privateStorage.GET("/:storageID", authHandler, control.DetailAction)
 		privateStorage.GET("/:storageID/content", authHandler, control.ContentAction)
 		privateStorage.POST("/upload", authHandler, control.UploadAction)
+		privateStorage.POST("/:storageID/share", authHandler, control.ShareAction)
+		privateStorage.DELETE("/:storageID/share", authHandler, control.UnshareAction)
 	}
+
+	// share links need a login too: they are for people inside the system
+	app.GET("/shared/storages/:shareToken/content", authHandler, control.SharedContentAction)
 
 	// WebSocket upload, authenticated with the short-lived encrypted WS token (see modules/ws_auth).
 	// wsAuth is nil when WS_UPLOAD_ENABLED is off.

@@ -34,3 +34,12 @@ const FileManagementOnProgress = 2
 const FileManagementFailed = 3
 const FileManagementCancelled = 4
 const FileManagementCompleted = 5
+
+// Storage visibility, stored in storages.visibility. Set from the file type on upload (see
+// fileTypeRules in modules/storages/file_types.go); only private <-> shared changes afterwards.
+const (
+	VisibilityPrivate  = "private"  // owner only
+	VisibilityShared   = "shared"   // owner, plus logged-in users holding the share link
+	VisibilityInternal = "internal" // any logged-in user
+	VisibilityPublic   = "public"   // anyone, no login
+)

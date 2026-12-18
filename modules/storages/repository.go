@@ -16,7 +16,12 @@ import (
 type Repository interface {
 	GetDetail(ctx *gin.Context, storageID uint64) (storageModel *models.Storages, notFound bool, err error)
 	Create(ctx *gin.Context, storageModel []models.Storages) ([]models.Storages, error)
-	GetList(ctx *gin.Context, createdBy uint64, page, limit int) ([]models.Storages, *paginator.Pagination, error)
+	// GetList returns the user's active storages, newest first. An empty visibility means all.
+	GetList(ctx *gin.Context, createdBy uint64, visibility string, page, limit int) ([]models.Storages, *paginator.Pagination, error)
+	// GetByShareToken returns the active, shared storage holding the token.
+	GetByShareToken(ctx *gin.Context, token string) (storageModel *models.Storages, notFound bool, err error)
+	// UpdateShare sets the visibility and share token of an active storage (nil token clears it).
+	UpdateShare(ctx *gin.Context, storageID uint64, visibility string, token *string) error
 }
 
 type repository struct {
@@ -61,9 +66,11 @@ func (r repository) Create(ctx *gin.Context, storageModels []models.Storages) ([
 	return savedModels, nil
 }
 
-// GetList returns the active storages created by the user, newest first.
-func (r repository) GetList(ctx *gin.Context, createdBy uint64, page, limit int) ([]models.Storages, *paginator.Pagination, error) {
+func (r repository) GetList(ctx *gin.Context, createdBy uint64, visibility string, page, limit int) ([]models.Storages, *paginator.Pagination, error) {
 	db := r.DB.Where("created_by = ? AND status = ?", createdBy, constant.StatusActive)
+	if visibility != "" {
+		db = db.Where("visibility = ?", visibility)
+	}
 
 	var storageModels []models.Storages
 	result, err := paginator.Pages(&paginator.Param{
@@ -79,4 +86,24 @@ func (r repository) GetList(ctx *gin.Context, createdBy uint64, page, limit int)
 	}
 
 	return storageModels, result, nil
+}
+
+func (r repository) GetByShareToken(ctx *gin.Context, token string) (*models.Storages, bool, error) {
+	var storageModel models.Storages
+	err := r.DB.Where("share_token = ? AND visibility = ? AND status = ?", token, constant.VisibilityShared, constant.StatusActive).
+		First(&storageModel).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, true, nil
+	} else if err != nil {
+		return nil, false, helpers.DBError(err)
+	}
+
+	return &storageModel, false, nil
+}
+
+func (r repository) UpdateShare(ctx *gin.Context, storageID uint64, visibility string, token *string) error {
+	err := r.DB.Model(&models.Storages{}).
+		Where("id = ? AND status = ?", storageID, constant.StatusActive).
+		Updates(map[string]any{"visibility": visibility, "share_token": token}).Error
+	return helpers.DBError(err)
 }
