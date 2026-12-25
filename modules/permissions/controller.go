@@ -1,7 +1,6 @@
 package permissions
 
 import (
-	"fmt"
 	"net/http"
 
 	"go-api/constant/constant_models"
@@ -53,7 +52,7 @@ func (r controller) CheckAction(ctx *gin.Context) {
 		return
 	}
 
-	allowed, err := middleware.RolesAllowed(r.enforcer(), currentUser.Roles, input.Path, input.Method)
+	allowed, err := middleware.RolesAllowed(r.enforcer(), currentUser.RoleIDs, input.Path, input.Method)
 	if err != nil {
 		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
 			"error_message": "error check permission",
@@ -88,11 +87,9 @@ func (r controller) GetAction(ctx *gin.Context) {
 		return
 	}
 
-	// get all user type
-	userTypes := constant_models.GetUserTypes()
-
 	type Subject struct {
-		Name    string `json:"name"`
+		Subject string `json:"subject"` // policy subject to send to create/delete
+		Name    string `json:"name"`    // display only, not unique
 		Enabled bool   `json:"enabled"`
 	}
 
@@ -109,10 +106,11 @@ func (r controller) GetAction(ctx *gin.Context) {
 
 		var subjects []Subject
 		for _, userRole := range userRoles {
-			roleName := fmt.Sprintf("%s-%s", userRole.RoleName, userTypes[int(userRole.RoleType)])
-			has, _ := enforcer.Enforce(roleName, routePath, method) // check if enforce working or not
+			roleSubject := userRole.PermissionSubject()
+			has, _ := enforcer.Enforce(roleSubject, routePath, method) // check if enforce working or not
 			subject := Subject{
-				Name:    roleName,
+				Subject: roleSubject,
+				Name:    constant_models.GetRoleLabel(userRole.RoleName, userRole.RoleType),
 				Enabled: has,
 			}
 

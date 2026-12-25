@@ -103,14 +103,23 @@ docker exec projects-go-api sh -c 'cd /go/src/go-api \
 
 Flags: `--role` (default `admin`), `--role-type` (1 Customer, 2 Seller), `--username`, `--password` (or env `RBAC_SEED_PASSWORD`).
 
-`rbac-seed` is idempotent. It creates the role, creates the user if the email is not found (an existing user's password is left untouched), assigns the role, and adds an allow-all policy `<role>-<UserType> /.+ .*`. Then restart the API so it picks up the new policy (see below).
+`rbac-seed` is idempotent. It creates the role, creates the user if the email is not found (an existing user's password is left untouched), assigns the role, and adds an allow-all policy `role:<id> /.+ .*`. Then restart the API so it picks up the new policy (see below).
 
 To turn permission checks off during setup, set `RBAC_ENABLED=false` in `.env` and restart. Login is still required, and a `WARNING: RBAC_ENABLED=false` line is logged on boot. Set it back to `true` (or remove it) and restart when done. It is read once at startup. Never leave it `false` in a shared or production environment.
+
+### Upgrading policies from role names to role IDs
+Policies used to have the role label (`admin-Customer`) as subject. Convert them once per environment, when deploying this version. Without it, every gated route returns 403.
+
+1. Preview, using the same `docker exec` wrapper as above: `go run cmd/tasks/commands.go rbac-migrate-subjects --dry-run`.
+2. Back up the `api_rule_access` table, then run it without `--dry-run`. A running old API keeps its in-memory policies, so it is not affected. Don't edit permissions until step 3 is done.
+3. Deploy and restart the API, together with the frontend.
+
+It is safe to run again. Roles that shared a label each get a copy of its policies, so review them afterwards. Sessions from before the upgrade get `401`: "remember me" sessions refresh by themselves, other users log in again. To roll back, restore the backup along with the old version.
 
 ### Things to know
 - **Policies are cached in memory.** The API loads policies once at startup. Policies created through the permissions API/UI go through the same enforcer and take effect immediately. Changes made out of process (the `rbac-seed` command, direct SQL) need an API restart.
 - **Roles are fixed at login.** A session stores the user's roles when they log in. Changing a user's roles takes effect after they log in again.
-- **Subject format is `{RoleName}-{UserType}`**, for example `admin-Customer`. Policies must use this subject. `role_name` is not unique, so check for duplicate role rows before assigning policies.
+- **Subject format is `role:<role id>`**, for example `role:12`. Policies must use this subject, so renaming a role keeps its policies, and roles with the same name have separate ones. The `{RoleName}-{UserType}` label (for example `admin-Customer`) is for display and the Hasura JWT claims only.
 - **Users with no roles are always denied** on gated routes, even if the policy table is empty.
 - **Password helper rejects weak passwords**, including ones that contain the username or email parts (for example `Rbac-Admin-1` for `rbac-admin@...`). The seed command goes through the same check.
 

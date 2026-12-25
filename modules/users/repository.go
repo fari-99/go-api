@@ -190,10 +190,11 @@ func (r repository) SetUserRoles(ctx *gin.Context, userID uint64, roleIDs []uint
 	return helpers.DBError(err)
 }
 
-// populateUserRoles fills userModel.Roles with the comma-separated Casbin
-// subjects ("{RoleName}-{UserType}") for every role assigned via user_roles,
-// matching the subject format the permissions/roles modules use for policies.
+// populateUserRoles fills userModel.RoleIDs (what RBAC checks) and userModel.Roles
+// (the comma-separated labels) for every role assigned via user_roles.
 func (r repository) populateUserRoles(db *gorm.DB, userModel *models.Users) error {
+	userModel.RoleIDs = []models.IDType{}
+
 	var userRoles []models.UserRoles
 	if err := db.Where(&models.UserRoles{UserID: userModel.ID}).Find(&userRoles).Error; err != nil {
 		return helpers.DBError(err)
@@ -211,13 +212,13 @@ func (r repository) populateUserRoles(db *gorm.DB, userModel *models.Users) erro
 		return helpers.DBError(err)
 	}
 
-	userTypes := constant_models.GetUserTypes()
-	subjects := make([]string, 0, len(roleModels))
+	labels := make([]string, 0, len(roleModels))
 	for _, role := range roleModels {
-		subjects = append(subjects, fmt.Sprintf("%s-%s", role.RoleName, userTypes[int(role.RoleType)]))
+		userModel.RoleIDs = append(userModel.RoleIDs, role.ID)
+		labels = append(labels, constant_models.GetRoleLabel(role.RoleName, role.RoleType))
 	}
 
-	userModel.Roles = strings.Join(subjects, ",")
+	userModel.Roles = strings.Join(labels, ",")
 	return nil
 }
 

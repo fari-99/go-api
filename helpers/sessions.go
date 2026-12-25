@@ -49,6 +49,7 @@ type SessionUserData struct {
 	Username     string                 `json:"username"`
 	Email        string                 `json:"email"`
 	Roles        string                 `json:"roles"`
+	RoleIDs      []models.IDType        `json:"role_ids"` // nil only in sessions created before role IDs were stored
 	TwoFaEnabled bool                   `json:"two_fa_enabled"`
 	TwoFaModels  *models.TwoAuthsModels `json:"two_fa_models,omitempty"`
 }
@@ -209,11 +210,16 @@ func setRedisSession(ctx context.Context, username string, data SessionData) err
 		RefreshExpiredAt: data.Token.RefreshExpiredAt,
 	}
 	if userDetails != nil {
+		roleIDs := userDetails.RoleIDs
+		if roleIDs == nil {
+			roleIDs = []models.IDType{}
+		}
 		sessionRedisData.UserDetails = SessionUserData{
 			ID:           userDetails.ID,
 			Username:     userDetails.Username,
 			Email:        userDetails.Email,
 			Roles:        userDetails.Roles,
+			RoleIDs:      roleIDs,
 			TwoFaEnabled: userDetails.TwoFaEnabled,
 			TwoFaModels:  userDetails.TwoFaModels,
 		}
@@ -557,6 +563,7 @@ func sessionUserDataToModel(u SessionUserData) *models.Users {
 		Username:     u.Username,
 		Email:        u.Email,
 		Roles:        u.Roles,
+		RoleIDs:      u.RoleIDs,
 		TwoFaEnabled: u.TwoFaEnabled,
 		TwoFaModels:  u.TwoFaModels,
 	}

@@ -20,6 +20,7 @@ import (
 
 	"go-api/helpers"
 	"go-api/modules/configs"
+	"go-api/modules/models"
 )
 
 const testUUID = "test-uuid"
@@ -80,9 +81,9 @@ func setup(t *testing.T, policies ...[]string) (*gin.Engine, *casbin.SyncedEnfor
 }
 
 // login stores the access session that helpers.GetCurrentUser reads.
-func login(t *testing.T, roles string) {
+func login(t *testing.T, roleIDs []models.IDType) {
 	t.Helper()
-	session, err := json.Marshal(helpers.SessionRedisData{UserDetails: helpers.SessionUserData{Username: "u", Roles: roles}})
+	session, err := json.Marshal(helpers.SessionRedisData{UserDetails: helpers.SessionUserData{Username: "u", RoleIDs: roleIDs}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +114,12 @@ func TestCreateActionValidatesInput(t *testing.T) {
 		body string
 		want int
 	}{
-		"valid":         {`{"p_type":"p","subject":"admin-Customer","route":"/users/:id","method":"GET"}`, http.StatusCreated},
-		"empty method":  {`{"p_type":"p","subject":"admin-Customer","route":"/users/:id","method":""}`, http.StatusBadRequest},
-		"empty route":   {`{"p_type":"p","subject":"admin-Customer","route":"","method":"GET"}`, http.StatusBadRequest},
-		"empty subject": {`{"p_type":"p","subject":"","route":"/users/:id","method":"GET"}`, http.StatusBadRequest},
-		"unknown type":  {`{"p_type":"x","subject":"admin-Customer","route":"/users/:id","method":"GET"}`, http.StatusBadRequest},
+		"valid":             {`{"p_type":"p","subject":"role:1","route":"/users/:id","method":"GET"}`, http.StatusCreated},
+		"empty method":      {`{"p_type":"p","subject":"role:1","route":"/users/:id","method":""}`, http.StatusBadRequest},
+		"empty route":       {`{"p_type":"p","subject":"role:1","route":"","method":"GET"}`, http.StatusBadRequest},
+		"empty subject":     {`{"p_type":"p","subject":"","route":"/users/:id","method":"GET"}`, http.StatusBadRequest},
+		"role name subject": {`{"p_type":"p","subject":"admin-Customer","route":"/users/:id","method":"GET"}`, http.StatusBadRequest},
+		"unknown type":      {`{"p_type":"x","subject":"role:1","route":"/users/:id","method":"GET"}`, http.StatusBadRequest},
 	}
 
 	for name, tc := range cases {
@@ -149,55 +151,55 @@ func TestDeleteActionRemovesLegacyEmptyMethodPolicy(t *testing.T) {
 }
 
 func TestEditActionChangesRouteAndMethod(t *testing.T) {
-	router, enforcer := setup(t, []string{"admin-Customer", "/users", "GET"})
+	router, enforcer := setup(t, []string{"role:1", "/users", "GET"})
 
 	rec := send(router, http.MethodPut, "/update", `{
-		"old_policy":{"p_type":"p","subject":"admin-Customer","route":"/users","method":"GET"},
-		"new_policy":{"p_type":"p","subject":"admin-Customer","route":"/roles","method":"POST"}}`)
+		"old_policy":{"p_type":"p","subject":"role:1","route":"/users","method":"GET"},
+		"new_policy":{"p_type":"p","subject":"role:1","route":"/roles","method":"POST"}}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	assertPolicy(t, enforcer, false, "admin-Customer", "/users", "GET")
-	assertPolicy(t, enforcer, true, "admin-Customer", "/roles", "POST")
+	assertPolicy(t, enforcer, false, "role:1", "/users", "GET")
+	assertPolicy(t, enforcer, true, "role:1", "/roles", "POST")
 }
 
 func TestEditActionRejects(t *testing.T) {
 	cases := map[string]string{
-		"unknown old policy": `{"old_policy":{"p_type":"p","subject":"a","route":"/nope","method":"GET"},"new_policy":{"p_type":"p","subject":"a","route":"/three","method":"GET"}}`,
-		"existing target":    `{"old_policy":{"p_type":"p","subject":"a","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"a","route":"/two","method":"GET"}}`,
-		"empty new method":   `{"old_policy":{"p_type":"p","subject":"a","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"a","route":"/one","method":""}}`,
-		"different types":    `{"old_policy":{"p_type":"g","subject":"a","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"a","route":"/three","method":"GET"}}`,
+		"unknown old policy": `{"old_policy":{"p_type":"p","subject":"role:2","route":"/nope","method":"GET"},"new_policy":{"p_type":"p","subject":"role:2","route":"/three","method":"GET"}}`,
+		"existing target":    `{"old_policy":{"p_type":"p","subject":"role:2","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"role:2","route":"/two","method":"GET"}}`,
+		"empty new method":   `{"old_policy":{"p_type":"p","subject":"role:2","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"role:2","route":"/one","method":""}}`,
+		"different types":    `{"old_policy":{"p_type":"g","subject":"role:2","route":"/one","method":"GET"},"new_policy":{"p_type":"p","subject":"role:2","route":"/three","method":"GET"}}`,
 	}
 
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
-			router, enforcer := setup(t, []string{"a", "/one", "GET"}, []string{"a", "/two", "GET"})
+			router, enforcer := setup(t, []string{"role:2", "/one", "GET"}, []string{"role:2", "/two", "GET"})
 			if rec := send(router, http.MethodPut, "/update", body); rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body)
 			}
-			assertPolicy(t, enforcer, true, "a", "/one", "GET")
-			assertPolicy(t, enforcer, true, "a", "/two", "GET")
+			assertPolicy(t, enforcer, true, "role:2", "/one", "GET")
+			assertPolicy(t, enforcer, true, "role:2", "/two", "GET")
 		})
 	}
 }
 
 func TestCheckActionStatus(t *testing.T) {
-	policy := []string{"admin-Customer", "/users/{id}", "GET"}
+	policy := []string{"role:1", "/users/{id}", "GET"}
 	const body = `{"path":"/users/7","method":"GET"}`
 
 	cases := map[string]struct {
-		roles    string
+		roles    []models.IDType
 		session  bool
 		body     string
 		policies [][]string
 		want     int
 	}{
-		"allowed":                  {"other-Seller,admin-Customer", true, body, [][]string{policy}, http.StatusOK},
-		"wrong role":               {"other-Seller", true, body, [][]string{policy}, http.StatusForbidden},
-		"wrong method":             {"admin-Customer", true, `{"path":"/users/7","method":"PUT"}`, [][]string{policy}, http.StatusForbidden},
-		"no roles, no policies":    {"", true, body, nil, http.StatusForbidden},
-		"missing path":             {"admin-Customer", true, `{"method":"GET"}`, [][]string{policy}, http.StatusBadRequest},
-		"session no longer exists": {"", false, body, [][]string{policy}, http.StatusUnauthorized},
+		"allowed":                  {[]models.IDType{2, 1}, true, body, [][]string{policy}, http.StatusOK},
+		"wrong role":               {[]models.IDType{2}, true, body, [][]string{policy}, http.StatusForbidden},
+		"wrong method":             {[]models.IDType{1}, true, `{"path":"/users/7","method":"PUT"}`, [][]string{policy}, http.StatusForbidden},
+		"no roles, no policies":    {[]models.IDType{}, true, body, nil, http.StatusForbidden},
+		"missing path":             {[]models.IDType{1}, true, `{"method":"GET"}`, [][]string{policy}, http.StatusBadRequest},
+		"session no longer exists": {nil, false, body, [][]string{policy}, http.StatusUnauthorized},
 	}
 
 	for name, tc := range cases {
@@ -224,7 +226,7 @@ func TestCheckActionStatus(t *testing.T) {
 
 // TestEnforcerConcurrentUse is only meaningful with -race.
 func TestEnforcerConcurrentUse(t *testing.T) {
-	router, enforcer := setup(t, []string{"admin-Customer", "/users", "GET"})
+	router, enforcer := setup(t, []string{"role:1", "/users", "GET"})
 
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -232,14 +234,14 @@ func TestEnforcerConcurrentUse(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 50 {
-				if allowed, err := enforcer.Enforce("admin-Customer", "/users", "GET"); err != nil || !allowed {
+				if allowed, err := enforcer.Enforce("role:1", "/users", "GET"); err != nil || !allowed {
 					t.Errorf("Enforce = %v, %v", allowed, err)
 				}
 			}
 		}()
 		go func() {
 			defer wg.Done()
-			body := fmt.Sprintf(`{"p_type":"p","subject":"role%d","route":"/users","method":"GET"}`, i)
+			body := fmt.Sprintf(`{"p_type":"p","subject":"role:%d","route":"/users","method":"GET"}`, i+2)
 			if rec := send(router, http.MethodPost, "/create", body); rec.Code != http.StatusCreated {
 				t.Errorf("create status = %d: %s", rec.Code, rec.Body)
 			}

@@ -11,7 +11,10 @@ type Users struct {
 	MobilePhone  string `gorm:"column:mobile_phone" json:"mobile_phone"`
 	TwoFaEnabled bool   `gorm:"column:two_fa_enabled" json:"two_fa_enabled"`
 
+	// Roles holds the comma-separated role labels, for display and JWT claims.
+	// RBAC uses RoleIDs.
 	Roles       string        `json:"roles" gorm:"-"`
+	RoleIDs     []IDType      `json:"role_ids" gorm:"-"`
 	UserSocials []UserSocials `json:"user_socials" gorm:"foreignkey:UserID"`
 
 	TwoFaModels *TwoAuthsModels `gorm:"-" json:"two_fa_models"`

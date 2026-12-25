@@ -32,13 +32,25 @@ func (base *BaseCommand) getRBACCommands() []*cli.Command {
 			Description: "Idempotently create the admin role, its allow-all policy and a first admin user",
 			Flags: []cli.Flag{
 				&cli.StringFlag{Name: "role", Value: "admin", Usage: "role name"},
-				&cli.IntFlag{Name: "role-type", Value: 1, Usage: "role type (1 = Customer, 2 = Seller); part of the Casbin subject"},
+				&cli.IntFlag{Name: "role-type", Value: 1, Usage: "role type (1 = Customer, 2 = Seller)"},
 				&cli.StringFlag{Name: "email", Usage: "email of the admin user (required)"},
 				&cli.StringFlag{Name: "username", Usage: "username of the admin user (default: part of the email before @)"},
 				&cli.StringFlag{Name: "password", Usage: "password, only used when the user does not exist yet (default: env RBAC_SEED_PASSWORD)"},
 			},
 			Action: func(ctx context.Context, command *cli.Command) error {
 				return rbacSeed(command)
+			},
+		},
+		{
+			Name:        "rbac-migrate-subjects",
+			Usage:       "rbac-migrate-subjects --dry-run",
+			Description: "Idempotently rewrite Casbin policies from role names (admin-Customer) to role IDs (role:12)",
+			Flags: []cli.Flag{
+				&cli.BoolFlag{Name: "dry-run", Usage: "print the changes without writing them"},
+			},
+			Action: func(ctx context.Context, command *cli.Command) error {
+				db := configs.DatabaseBase(configs.MySQLType).GetMysqlConnection(true)
+				return migratePolicySubjects(db.WithContext(ctx), command.Bool("dry-run"))
 			},
 		},
 	}
@@ -49,9 +61,7 @@ func rbacSeed(command *cli.Command) error {
 	roleType := command.Int("role-type")
 	email := command.String("email")
 
-	userTypes := constant_models.GetUserTypes()
-	userTypeName, ok := userTypes[int(roleType)]
-	if !ok {
+	if _, ok := constant_models.GetUserTypes()[int(roleType)]; !ok {
 		return fmt.Errorf("unknown role-type %d", roleType)
 	}
 	if roleName == "" || email == "" {
@@ -70,9 +80,9 @@ func rbacSeed(command *cli.Command) error {
 
 	db := configs.DatabaseBase(configs.MySQLType).GetMysqlConnection(true)
 
+	var role models.Roles
 	err := db.Transaction(func(tx *gorm.DB) error {
 		// role
-		var role models.Roles
 		err := tx.Where("role_name = ? AND role_type = ?", roleName, roleType).First(&role).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			role = models.Roles{RoleName: roleName, RoleType: int8(roleType)}
@@ -134,8 +144,7 @@ func rbacSeed(command *cli.Command) error {
 		return err
 	}
 
-	// policy, subject format must match populateUserRoles: "{RoleName}-{UserType}"
-	subject := fmt.Sprintf("%s-%s", roleName, userTypeName)
+	subject := role.PermissionSubject()
 	added, err := configs.GetPermissionInstance().AddPolicy(subject, adminPolicyRoute, adminPolicyMethod)
 	if err != nil {
 		return err

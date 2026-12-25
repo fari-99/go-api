@@ -43,7 +43,7 @@ func (r repository) AuthenticatePassword(ctx *gin.Context, input RequestAuthUser
 		return nil, false, err
 	}
 
-	// always load the full details: Roles (the Casbin subjects) are only populated
+	// always load the full details: RoleIDs (checked by RBAC) are only populated
 	// there, and RBAC denies a session whose roles are empty
 	userModel, err := r.GetUserDetails(ctx, customerModel.ID.Uint64())
 	return &userModel, false, err

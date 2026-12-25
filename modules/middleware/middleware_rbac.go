@@ -8,6 +8,7 @@ import (
 
 	"go-api/helpers"
 	"go-api/modules/configs"
+	"go-api/modules/models"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,8 +29,6 @@ func PermissionMiddleware() gin.HandlerFunc {
 }
 
 func RBACHandler(ctx *gin.Context) {
-	enforcer := configs.GetPermissionInstance()
-
 	// must run after the auth middleware, which sets "uuid"
 	uuid, ok := ctx.Get("uuid")
 	uuidStr, isString := uuid.(string)
@@ -42,6 +41,14 @@ func RBACHandler(ctx *gin.Context) {
 	currentUser, err := helpers.GetCurrentUser(ctx, uuidStr)
 	if err != nil || currentUser == nil {
 		helpers.NewResponse(ctx, http.StatusUnauthorized, "You must login to access")
+		ctx.Abort()
+		return
+	}
+
+	// sessions created before role IDs were stored can't be checked: 401 makes the
+	// client refresh or log in again, which stores them
+	if currentUser.RoleIDs == nil {
+		helpers.NewResponse(ctx, http.StatusUnauthorized, "session is outdated, please login again")
 		ctx.Abort()
 		return
 	}
@@ -63,7 +70,7 @@ func RBACHandler(ctx *gin.Context) {
 	// }
 
 	// check role permission
-	allowed, err := RolesAllowed(enforcer, currentUser.Roles, routes, method)
+	allowed, err := RolesAllowed(configs.GetPermissionInstance(), currentUser.RoleIDs, routes, method)
 	if err != nil {
 		helpers.NewResponse(ctx, http.StatusUnauthorized, err.Error())
 		ctx.Abort()
@@ -85,17 +92,14 @@ type Permission struct {
 	Action  string
 }
 
-// RolesAllowed reports whether any role in the comma-separated list (as stored in
-// the session) may call the route. Blank entries are dropped: strings.Split("", ",")
-// yields [""], and Casbin allows an empty subject when no policy rows are loaded,
-// so a role-less user would pass.
-func RolesAllowed(enforcer *casbin.SyncedEnforcer, roles, path, method string) (bool, error) {
-	for _, role := range strings.Split(roles, ",") {
-		if role = strings.TrimSpace(role); role == "" {
-			continue
-		}
-
-		allowed, err := CheckPermission(enforcer, Permission{Subject: role, Object: path, Action: method})
+// RolesAllowed reports whether any of the roles may call the route.
+func RolesAllowed(enforcer *casbin.SyncedEnforcer, roleIDs []models.IDType, path, method string) (bool, error) {
+	for _, roleID := range roleIDs {
+		allowed, err := CheckPermission(enforcer, Permission{
+			Subject: models.RolePermissionSubject(roleID),
+			Object:  path,
+			Action:  method,
+		})
 		if err != nil || allowed {
 			return allowed, err
 		}

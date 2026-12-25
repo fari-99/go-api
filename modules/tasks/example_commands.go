@@ -131,7 +131,7 @@ func (base *BaseCommand) getTestingCommands() []*cli.Command {
 					panic(err)
 				}
 
-				log.Printf(string(dataMarshal))
+				log.Print(string(dataMarshal))
 
 				return nil
 			},
@@ -158,7 +158,7 @@ func (base *BaseCommand) getTestingCommands() []*cli.Command {
 					}
 
 					dataMarshal, _ := json.MarshalIndent(update, "", " ")
-					log.Printf(string(dataMarshal))
+					log.Print(string(dataMarshal))
 
 					log.Printf("[%s] %s", update.Message.From.UserName, update.Message.Text)
 
@@ -190,7 +190,7 @@ func (base *BaseCommand) getTestingCommands() []*cli.Command {
 
 func HandleQueueEvents(body rabbitmq.ConsumerHandlerData) {
 	bodyMarshal, _ := json.Marshal(body)
-	log.Printf(string(bodyMarshal))
+	log.Print(string(bodyMarshal))
 
 	helpers.LoggingMessage("me sleep 10s now", nil)
 	time.Sleep(10 * time.Second)

@@ -3,6 +3,7 @@ package permissions
 import (
 	"errors"
 	"fmt"
+	"regexp"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 )
@@ -14,12 +15,17 @@ type Policy struct {
 	Method  string `json:"method"`
 }
 
+// subjectPattern is the format of models.RolePermissionSubject. A policy with any
+// other subject would be stored but never match a role.
+var subjectPattern = regexp.MustCompile(`^role:[1-9][0-9]*$`)
+
 type CreatePermissions Policy
 
 func (m CreatePermissions) Validate() error {
 	return validation.ValidateStruct(&m,
 		validation.Field(&m.PType, validation.Required, validation.In("p", "g")),
-		validation.Field(&m.Subject, validation.Required),
+		validation.Field(&m.Subject, validation.Required,
+			validation.Match(subjectPattern).Error("must be a role subject, for example role:12")),
 		validation.Field(&m.Route, validation.Required),
 		validation.Field(&m.Method, validation.Required),
 	)
@@ -27,8 +33,8 @@ func (m CreatePermissions) Validate() error {
 
 type DeletePermissions Policy
 
-// Validate leaves Method optional: an empty method matches every HTTP method, so
-// such a policy (creatable before validation was enforced) must stay removable.
+// Validate leaves Method optional and accepts any subject, so policies created
+// before those rules existed stay removable.
 func (m DeletePermissions) Validate() error {
 	return validation.ValidateStruct(&m,
 		validation.Field(&m.PType, validation.Required, validation.In("p", "g")),
