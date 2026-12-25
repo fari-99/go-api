@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -17,8 +16,8 @@ import (
 	"go-api/modules/storages"
 )
 
-// FileOpener opens the bytes of a storage record; close must always be called.
-type FileOpener func(storageModel models.Storages) (file *os.File, close func(), err error)
+// FileOpener opens the bytes of a storage record; the file must always be closed.
+type FileOpener func(storageModel models.Storages) (*storages.StoredFile, error)
 
 // Worker processes queued jobs, see docs/prd/file-managements.md §5.7
 type Worker struct {
@@ -117,11 +116,11 @@ func (w *Worker) run(ctx context.Context, fileManagement models.FileManagements)
 		return nil, &ProcessError{Code: "internal_error", Message: "failed to process the file", Internal: err.Error()}
 	}
 
-	file, closeFile, err := w.openFile(*storageModel)
+	file, err := w.openFile(*storageModel)
 	if err != nil {
 		return nil, &ProcessError{Code: "storage_unavailable", Message: "the file is no longer available", Internal: err.Error()}
 	}
-	defer closeFile()
+	defer file.Close()
 
 	stat, err := file.Stat()
 	if err != nil {

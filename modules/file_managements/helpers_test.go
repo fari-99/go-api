@@ -19,6 +19,7 @@ import (
 	"go-api/helpers/activitylog"
 	"go-api/modules/configs"
 	"go-api/modules/models"
+	"go-api/modules/storages"
 )
 
 const testUserID = 7
@@ -161,12 +162,12 @@ func newTestWorker(t *testing.T, repo Repository, registry *Registry, content st
 		repo:     repo,
 		registry: registry,
 		timeout:  time.Minute,
-		openFile: func(models.Storages) (*os.File, func(), error) {
+		openFile: func(models.Storages) (*storages.StoredFile, error) {
 			file, err := os.Open(path)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			return file, func() { _ = file.Close() }, nil
+			return &storages.StoredFile{File: file}, nil
 		},
 	}
 }

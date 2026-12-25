@@ -289,12 +289,12 @@ func TestMediaTranscodeEndToEnd(t *testing.T) {
 			t.Errorf("%s: converted record %+v", c.filename, converted)
 		}
 
-		file, closeFile, err := storages.OpenStoredFile(*converted)
+		file, err := storages.OpenStoredFile(*converted)
 		if err != nil {
 			t.Fatalf("%s: open converted: %v", c.filename, err)
 		}
 		content, _ := os.ReadFile(file.Name())
-		closeFile()
+		_ = file.Close()
 
 		// faststart: the index (moov) must come before the media data (mdat)
 		if moov, mdat := bytes.Index(content, []byte("moov")), bytes.Index(content, []byte("mdat")); moov < 0 || moov > mdat {

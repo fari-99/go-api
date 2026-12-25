@@ -19,16 +19,16 @@ import (
 )
 
 // Every read below reports a record the caller may not read as ErrStorageNotFound, so ids can't
-// be probed. The returned close funcs must always be called; for S3/GCS they also remove the temp copy.
+// be probed. The returned StoredFile must always be closed; for S3/GCS that also removes the temp copy.
 type Service interface {
 	// GetReadable returns an active record the current user may read: their own, internal or public.
 	GetReadable(ctx *gin.Context, storageID uint64) (*models.Storages, error)
-	OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
+	OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *StoredFile, error)
 	// GetPublic returns an active public record; no user is needed.
 	GetPublic(ctx *gin.Context, storageID uint64) (*models.Storages, error)
-	OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error)
+	OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *StoredFile, error)
 	// OpenShared opens an active shared record by its share token. The route requires a login.
-	OpenShared(ctx *gin.Context, token string) (*models.Storages, *os.File, func(), error)
+	OpenShared(ctx *gin.Context, token string) (*models.Storages, *StoredFile, error)
 	// Share creates a share link for a record owned by the current user (ErrNotShareable if its
 	// file type can't be shared). Sharing a shared record returns its current token.
 	Share(ctx *gin.Context, storageID uint64) (storageModel *models.Storages, token string, err error)
@@ -276,7 +276,7 @@ func (s service) GetReadable(ctx *gin.Context, storageID uint64) (*models.Storag
 	return storageModel, nil
 }
 
-func (s service) OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+func (s service) OpenReadable(ctx *gin.Context, storageID uint64) (*models.Storages, *StoredFile, error) {
 	return openRecord(s.GetReadable(ctx, storageID))
 }
 
@@ -292,20 +292,20 @@ func (s service) GetPublic(ctx *gin.Context, storageID uint64) (*models.Storages
 	return storageModel, nil
 }
 
-func (s service) OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *os.File, func(), error) {
+func (s service) OpenPublic(ctx *gin.Context, storageID uint64) (*models.Storages, *StoredFile, error) {
 	return openRecord(s.GetPublic(ctx, storageID))
 }
 
-func (s service) OpenShared(ctx *gin.Context, token string) (*models.Storages, *os.File, func(), error) {
+func (s service) OpenShared(ctx *gin.Context, token string) (*models.Storages, *StoredFile, error) {
 	if !validShareTokenFormat(token) {
-		return nil, nil, nil, ErrStorageNotFound
+		return nil, nil, ErrStorageNotFound
 	}
 
 	storageModel, notFound, err := s.repo.GetByShareToken(ctx, token)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	} else if notFound {
-		return nil, nil, nil, ErrStorageNotFound
+		return nil, nil, ErrStorageNotFound
 	}
 
 	return openRecord(storageModel, nil)
@@ -378,17 +378,17 @@ func (s service) Unshare(ctx *gin.Context, storageID uint64) (*models.Storages, 
 	return storageModel, nil
 }
 
-func openRecord(storageModel *models.Storages, err error) (*models.Storages, *os.File, func(), error) {
+func openRecord(storageModel *models.Storages, err error) (*models.Storages, *StoredFile, error) {
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
-	file, closeFile, err := OpenStoredFile(*storageModel)
+	file, err := OpenStoredFile(*storageModel)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
-	return storageModel, file, closeFile, nil
+	return storageModel, file, nil
 }
 
 // withPublicID fills in PublicID for a public record, so clients can build the no-login URLs.
@@ -404,22 +404,30 @@ func withPublicIDs(storageModels []models.Storages) {
 	}
 }
 
+// StoredFile is the opened bytes of a storage record. Close must always be called: for S3/GCS it
+// also removes the temp copy the download leaves behind.
+type StoredFile struct {
+	*os.File
+	removeOnClose bool
+}
+
+// Close closes the file and, for a downloaded temp copy, removes it.
+func (f *StoredFile) Close() error {
+	err := f.File.Close()
+	if f.removeOnClose {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
 // OpenStoredFile opens the bytes of a storage record from the configured backend, for callers
-// outside an HTTP request (ex: queue workers). The returned close func must be called; for S3/GCS
-// it also removes the temp copy the download leaves behind.
-func OpenStoredFile(storageModel models.Storages) (*os.File, func(), error) {
+// outside an HTTP request (ex: queue workers).
+func OpenStoredFile(storageModel models.Storages) (*StoredFile, error) {
 	file, err := newStorageBase(nil, "").GetFiles(storageModel.Type, storageModel.Path, storageModel.Filename)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	driver := strings.ToLower(os.Getenv("STORAGE_DRIVER"))
-	closeFile := func() {
-		_ = file.Close()
-		if driver == "s3" || driver == "gcs" {
-			_ = os.Remove(file.Name())
-		}
-	}
-
-	return file, closeFile, nil
+	return &StoredFile{File: file, removeOnClose: driver == "s3" || driver == "gcs"}, nil
 }

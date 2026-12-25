@@ -36,11 +36,11 @@ func (f *fakeService) GetReadable(*gin.Context, uint64) (*models.Storages, error
 func (f *fakeService) GetPublic(*gin.Context, uint64) (*models.Storages, error) {
 	return nil, ErrStorageNotFound
 }
-func (f *fakeService) OpenPublic(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
-	return nil, nil, nil, ErrStorageNotFound
+func (f *fakeService) OpenPublic(*gin.Context, uint64) (*models.Storages, *StoredFile, error) {
+	return nil, nil, ErrStorageNotFound
 }
-func (f *fakeService) OpenShared(*gin.Context, string) (*models.Storages, *os.File, func(), error) {
-	return nil, nil, nil, ErrStorageNotFound
+func (f *fakeService) OpenShared(*gin.Context, string) (*models.Storages, *StoredFile, error) {
+	return nil, nil, ErrStorageNotFound
 }
 func (f *fakeService) Share(*gin.Context, uint64) (*models.Storages, string, error) {
 	return nil, "", ErrStorageNotFound
@@ -63,8 +63,8 @@ func (f *fakeService) GetList(*gin.Context, string, int, int) ([]models.Storages
 	return nil, nil, nil
 }
 
-func (f *fakeService) OpenReadable(*gin.Context, uint64) (*models.Storages, *os.File, func(), error) {
-	return nil, nil, nil, ErrStorageNotFound
+func (f *fakeService) OpenReadable(*gin.Context, uint64) (*models.Storages, *StoredFile, error) {
+	return nil, nil, ErrStorageNotFound
 }
 
 type wsHarness struct {

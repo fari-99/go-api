@@ -11,7 +11,6 @@ import (
 	"log"
 	"mime"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
@@ -162,8 +161,8 @@ func (c controller) SharedContentAction(ctx *gin.Context) {
 
 // serveContent returns the func that writes an Open* result, so the three content routes share
 // one set of headers and errors.
-func serveContent(ctx *gin.Context) func(*models.Storages, *os.File, func(), error) {
-	return func(storageModel *models.Storages, file *os.File, closeFile func(), err error) {
+func serveContent(ctx *gin.Context) func(*models.Storages, *StoredFile, error) {
+	return func(storageModel *models.Storages, file *StoredFile, err error) {
 		if errors.Is(err, ErrStorageNotFound) {
 			helpers.NewResponse(ctx, http.StatusNotFound, gin.H{"message": "file not found"})
 			return
@@ -171,7 +170,7 @@ func serveContent(ctx *gin.Context) func(*models.Storages, *os.File, func(), err
 			helpers.NewResponse(ctx, http.StatusInternalServerError, gin.H{"message": "failed to open file"})
 			return
 		}
-		defer closeFile()
+		defer file.Close()
 
 		stat, err := file.Stat()
 		if err != nil {
@@ -391,13 +390,13 @@ func (c controller) GetImages(ctx *gin.Context) {
 		return
 	}
 
-	file, closeFile, err := OpenStoredFile(*storageModel)
+	file, err := OpenStoredFile(*storageModel)
 	if err != nil {
 		log.Printf("storages: open image %d failed, err := %s", storageID, err.Error())
 		helpers.NewResponse(ctx, http.StatusNotFound, gin.H{"message": "file not found"})
 		return
 	}
-	defer closeFile()
+	defer file.Close()
 
 	// check the declared size before decoding: decoders allocate the full pixel buffer
 	if err = storages.CheckImageDimensions(file); err != nil {

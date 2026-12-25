@@ -19,15 +19,15 @@ type contentService struct {
 	path  string
 }
 
-func (c *contentService) OpenReadable(_ *gin.Context, id uint64) (*models.Storages, *os.File, func(), error) {
+func (c *contentService) OpenReadable(_ *gin.Context, id uint64) (*models.Storages, *StoredFile, error) {
 	if c.model == nil || id != 1 {
-		return nil, nil, nil, ErrStorageNotFound
+		return nil, nil, ErrStorageNotFound
 	}
 	file, err := os.Open(c.path)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	return c.model, file, func() { _ = file.Close() }, nil
+	return c.model, &StoredFile{File: file}, nil
 }
 
 func newContentRouter(t *testing.T, mime string) *gin.Engine {
