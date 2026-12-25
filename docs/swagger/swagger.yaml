@@ -493,6 +493,11 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Shared secret (HASURA_WEBHOOK_SECRET)
+        in: header
+        name: X-Hasura-Webhook-Secret
+        required: true
+        type: string
       - description: Request body
         in: body
         name: body
@@ -508,6 +513,10 @@ paths:
             $ref: '#/definitions/helpers.Response'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/helpers.Response'
       summary: Hasura article webhook
@@ -518,6 +527,11 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Shared secret (HASURA_WEBHOOK_SECRET)
+        in: header
+        name: X-Hasura-Webhook-Secret
+        required: true
+        type: string
       - description: Request body
         in: body
         name: body
@@ -533,6 +547,10 @@ paths:
             $ref: '#/definitions/helpers.Response'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/helpers.Response'
       summary: Hasura article webhook
@@ -543,6 +561,11 @@ paths:
       consumes:
       - application/json
       parameters:
+      - description: Shared secret (HASURA_WEBHOOK_SECRET)
+        in: header
+        name: X-Hasura-Webhook-Secret
+        required: true
+        type: string
       - description: Request body
         in: body
         name: body
@@ -558,6 +581,10 @@ paths:
             $ref: '#/definitions/helpers.Response'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/helpers.Response'
       summary: Hasura article webhook

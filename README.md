@@ -84,7 +84,9 @@ Authorization uses Casbin (`api_rule_access` table, model in `modules/configs/rb
 ### How it is wired
 - RBAC is **opt-in per module**, not global. `cmd/servers/main/main.go` builds an `authorized` handler (authentication, then RBAC) and passes it to each registrator. A new module must be given `authorized` to be enforced.
 - Gated: users, roles, permissions (all routes), locations, notifications, state_machine, storages, security_cameras, twoFA, whatsapp and ws_auth token issuing.
-- Auth-only, no RBAC: login (`/users/auth`), `/users/sessions/*` (list, sign-out, delete, refresh), hasura and xendit.
+- Auth-only, no RBAC: login (`/users/auth`), `/users/sessions/*` (list, sign-out, delete, refresh).
+- Shared secret, no login: hasura. Requests need the `X-Hasura-Webhook-Secret` header to match `HASURA_WEBHOOK_SECRET`; if that env is empty, every request gets `401`.
+- The xendit test routes have no login, so only the test server (`cmd/servers/main_test`) registers them. Never expose that server.
 - A denied request returns `403`; a missing or invalid session returns `401`.
 - The permissions UI lists **every** registered route (`gin.Routes()`), including routes that are not RBAC-gated. Assigning a policy to an ungated route has no effect.
 

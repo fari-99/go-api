@@ -857,6 +857,17 @@
         },
         "/hasura/crons/articles": {
             "post": {
+                "parameters": [
+                    {
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "in": "header",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -889,6 +900,16 @@
                             }
                         },
                         "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     }
                 },
                 "summary": "Hasura article webhook",
@@ -899,6 +920,17 @@
         },
         "/hasura/events/articles": {
             "put": {
+                "parameters": [
+                    {
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "in": "header",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -931,6 +963,16 @@
                             }
                         },
                         "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     }
                 },
                 "summary": "Hasura article webhook",
@@ -941,6 +983,17 @@
         },
         "/hasura/schedule/articles": {
             "post": {
+                "parameters": [
+                    {
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "in": "header",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -973,6 +1026,16 @@
                             }
                         },
                         "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/helpers.Response"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     }
                 },
                 "summary": "Hasura article webhook",

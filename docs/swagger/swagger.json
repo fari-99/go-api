@@ -359,6 +359,13 @@
                 "summary": "Hasura article webhook",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Request body",
                         "name": "body",
                         "in": "body",
@@ -377,6 +384,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
@@ -398,6 +411,13 @@
                 "summary": "Hasura article webhook",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Request body",
                         "name": "body",
                         "in": "body",
@@ -416,6 +436,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
@@ -437,6 +463,13 @@
                 "summary": "Hasura article webhook",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Shared secret (HASURA_WEBHOOK_SECRET)",
+                        "name": "X-Hasura-Webhook-Secret",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Request body",
                         "name": "body",
                         "in": "body",
@@ -455,6 +488,12 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }

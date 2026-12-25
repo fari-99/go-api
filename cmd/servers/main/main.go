@@ -150,7 +150,8 @@ func main() {
 		authorized)
 
 	hasura.NewRegistrator(app.Group(""),
-		hasura.NewService(hasura.NewRepository(di)))
+		hasura.NewService(hasura.NewRepository(di)),
+		middleware.WebhookSecretMiddleware(hasura.SecretHeader, os.Getenv("HASURA_WEBHOOK_SECRET")))
 
 	security_cameras.NewRegistrator(app.Group(""),
 		security_cameras.NewService(security_cameras.NewRepository(di)),

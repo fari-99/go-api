@@ -1,0 +1,15 @@
+# Keeps secrets, uploads and local binaries out of the build context (cmd/**/Dockerfile).
+.git
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+*.jwk.json
+storages
+docs
+tmp
+main
+commands
+*.exe
+*.log

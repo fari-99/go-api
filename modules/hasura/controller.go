@@ -18,9 +18,11 @@ type controller struct {
 // @Tags         hasura
 // @Accept       json
 // @Produce      json
+// @Param        X-Hasura-Webhook-Secret  header  string  true  "Shared secret (HASURA_WEBHOOK_SECRET)"
 // @Param        body  body  object  true  "Request body"
 // @Success      200  {object}  helpers.Response
 // @Failure      400  {object}  helpers.Response
+// @Failure      401  {object}  helpers.Response
 // @Router       /hasura/events/articles [put]
 // @Router       /hasura/crons/articles [post]
 // @Router       /hasura/schedule/articles [post]
