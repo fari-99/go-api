@@ -23,7 +23,6 @@ import (
 	"go-api/modules/security_cameras"
 	"go-api/modules/state_machine"
 	"go-api/modules/storages"
-	"go-api/modules/tests/xendit"
 	"go-api/modules/twoFA"
 	"go-api/modules/users"
 	"go-api/modules/whatsapp"
@@ -158,8 +157,6 @@ func main() {
 		authorized)
 
 	whatsapp.NewRegistrator(app.Group(""), di, authorized)
-
-	xendit.NewXenditRoutes(app)
 
 	applicationRun := fmt.Sprintf("%s:%s", host, port)
 	log.Printf("Run application on %s", applicationRun)
