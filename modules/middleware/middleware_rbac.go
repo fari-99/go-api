@@ -46,16 +46,6 @@ func RBACHandler(ctx *gin.Context) {
 		return
 	}
 
-	// subject := currentUser.GetSubject()
-	// drop blank entries: strings.Split("", ",") yields [""], and Casbin allows an
-	// empty subject when no policy rows are loaded, so a role-less user would pass
-	var roles []string
-	for _, role := range strings.Split(currentUser.Roles, ",") {
-		if role = strings.TrimSpace(role); role != "" {
-			roles = append(roles, role)
-		}
-	}
-
 	routes := ctx.Request.URL.Path
 	method := ctx.Request.Method
 
@@ -73,21 +63,14 @@ func RBACHandler(ctx *gin.Context) {
 	// }
 
 	// check role permission
-	for _, role := range roles {
-		permission := Permission{
-			Subject: role,
-			Object:  routes,
-			Action:  method,
-		}
-
-		if rolePermission, err := CheckPermission(enforcer, permission); err != nil {
-			helpers.NewResponse(ctx, http.StatusUnauthorized, err.Error())
-			ctx.Abort()
-			return
-		} else if rolePermission {
-			// gin continues to the next handler when this one returns
-			return
-		}
+	allowed, err := RolesAllowed(enforcer, currentUser.Roles, routes, method)
+	if err != nil {
+		helpers.NewResponse(ctx, http.StatusUnauthorized, err.Error())
+		ctx.Abort()
+		return
+	} else if allowed {
+		// gin continues to the next handler when this one returns
+		return
 	}
 
 	// fmt.Printf("--- DON'T HAVE PERMISSION FOR ANY ROLES ---")
@@ -102,7 +85,26 @@ type Permission struct {
 	Action  string
 }
 
-func CheckPermission(enforcer *casbin.Enforcer, permission Permission) (bool, error) {
+// RolesAllowed reports whether any role in the comma-separated list (as stored in
+// the session) may call the route. Blank entries are dropped: strings.Split("", ",")
+// yields [""], and Casbin allows an empty subject when no policy rows are loaded,
+// so a role-less user would pass.
+func RolesAllowed(enforcer *casbin.SyncedEnforcer, roles, path, method string) (bool, error) {
+	for _, role := range strings.Split(roles, ",") {
+		if role = strings.TrimSpace(role); role == "" {
+			continue
+		}
+
+		allowed, err := CheckPermission(enforcer, Permission{Subject: role, Object: path, Action: method})
+		if err != nil || allowed {
+			return allowed, err
+		}
+	}
+
+	return false, nil
+}
+
+func CheckPermission(enforcer *casbin.SyncedEnforcer, permission Permission) (bool, error) {
 	has, err := enforcer.Enforce(permission.Subject, permission.Object, permission.Action)
 	return has, err
 }

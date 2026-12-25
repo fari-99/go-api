@@ -1159,6 +1159,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/helpers.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.Response'
       security:
       - BearerAuth: []
       summary: Check permission

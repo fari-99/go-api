@@ -1409,6 +1409,18 @@
                         "schema": {
                             "$ref": "#/definitions/helpers.Response"
                         }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.Response"
+                        }
                     }
                 }
             }

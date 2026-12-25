@@ -3,18 +3,19 @@ package permissions
 import (
 	"fmt"
 	"net/http"
-	"strings"
 
 	"go-api/constant/constant_models"
 	"go-api/helpers"
 	"go-api/modules/configs"
 	"go-api/modules/middleware"
 
+	"github.com/casbin/casbin/v3"
 	"github.com/gin-gonic/gin"
 )
 
 type controller struct {
-	service Service
+	service  Service
+	enforcer func() *casbin.SyncedEnforcer
 }
 
 // CheckAction godoc
@@ -26,6 +27,8 @@ type controller struct {
 // @Param        body  body  CheckPermissions  true  "Request body"
 // @Success      200  {object}  helpers.Response
 // @Failure      400  {object}  helpers.Response
+// @Failure      401  {object}  helpers.Response
+// @Failure      403  {object}  helpers.Response
 // @Router       /permissions/check [post]
 func (r controller) CheckAction(ctx *gin.Context) {
 	var input CheckPermissions
@@ -36,33 +39,33 @@ func (r controller) CheckAction(ctx *gin.Context) {
 		})
 		return
 	}
-
-	uuid, _ := ctx.Get("uuid")
-	currentUser, _ := helpers.GetCurrentUser(ctx, uuid.(string))
-	enforcer := configs.GetPermissionInstance()
-	roles := strings.Split(currentUser.Roles, ",")
-
-	for _, role := range roles {
-		permission := middleware.Permission{
-			Subject: role,
-			Object:  input.Path,
-			Action:  input.Method,
-		}
-
-		if rolePermission, err := middleware.CheckPermission(enforcer, permission); err != nil {
-			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
-				"error_message": "error check permission",
-				"error":         err.Error(),
-			})
-			return
-		} else if rolePermission {
-			helpers.NewResponse(ctx, http.StatusBadRequest, "you have permission to access this route")
-			return
-		}
+	if err := input.Validate(); err != nil {
+		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+			"error":         err.Error(),
+			"error_message": "invalid input check permission",
+		})
+		return
 	}
 
-	helpers.NewResponse(ctx, http.StatusBadRequest, "you don't have any permission to access this route")
-	return
+	currentUser, err := helpers.GetCurrentUser(ctx, ctx.GetString("uuid"))
+	if err != nil {
+		helpers.NewResponse(ctx, http.StatusUnauthorized, "You must login to access")
+		return
+	}
+
+	allowed, err := middleware.RolesAllowed(r.enforcer(), currentUser.Roles, input.Path, input.Method)
+	if err != nil {
+		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+			"error_message": "error check permission",
+			"error":         err.Error(),
+		})
+		return
+	} else if !allowed {
+		helpers.NewResponse(ctx, http.StatusForbidden, "you don't have any permission to access this route")
+		return
+	}
+
+	helpers.NewResponse(ctx, http.StatusOK, "you have permission to access this route")
 }
 
 // GetAction godoc
@@ -72,7 +75,7 @@ func (r controller) CheckAction(ctx *gin.Context) {
 // @Success      200  {object}  helpers.Response
 // @Router       /permissions/ [get]
 func (r controller) GetAction(ctx *gin.Context) {
-	enforcer := configs.GetPermissionInstance()
+	enforcer := r.enforcer()
 	allRoutes := configs.GetGinApplication().Routes()
 
 	// get all roles
@@ -147,13 +150,20 @@ func (r controller) EditAction(ctx *gin.Context) {
 		})
 		return
 	}
+	if err := input.Validate(); err != nil {
+		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+			"error":         err.Error(),
+			"error_message": "invalid input edit permission",
+		})
+		return
+	}
 
-	oldPolicy := []string{input.OldPolicy.Subject, input.NewPolicy.Route, input.NewPolicy.Method}
+	oldPolicy := []string{input.OldPolicy.Subject, input.OldPolicy.Route, input.OldPolicy.Method}
 	newPolicy := []string{input.NewPolicy.Subject, input.NewPolicy.Route, input.NewPolicy.Method}
 
-	enforcer := configs.GetPermissionInstance()
+	enforcer := r.enforcer()
 	if input.NewPolicy.PType == "p" {
-		hasPolicy, err := enforcer.HasPolicy(input.OldPolicy.Subject, input.NewPolicy.Route, input.NewPolicy.Method)
+		hasPolicy, err := enforcer.HasPolicy(input.OldPolicy.Subject, input.OldPolicy.Route, input.OldPolicy.Method)
 		if err != nil {
 			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
 				"error_message": "error check permission",
@@ -164,6 +174,21 @@ func (r controller) EditAction(ctx *gin.Context) {
 			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
 				"error_message": "error check permission",
 				"error":         "policy not found",
+			})
+			return
+		}
+
+		// moving onto an existing policy would leave a duplicate that survives a delete
+		if exists, err := enforcer.HasPolicy(newPolicy); err != nil {
+			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+				"error_message": "error check permission",
+				"error":         err.Error(),
+			})
+			return
+		} else if exists {
+			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+				"error_message": "error check permission",
+				"error":         "policy already created",
 			})
 			return
 		}
@@ -182,7 +207,7 @@ func (r controller) EditAction(ctx *gin.Context) {
 			return
 		}
 	} else if input.NewPolicy.PType == "g" {
-		hasPolicy, err := enforcer.HasGroupingPolicy(input.OldPolicy.Subject, input.NewPolicy.Route, input.NewPolicy.Method)
+		hasPolicy, err := enforcer.HasGroupingPolicy(input.OldPolicy.Subject, input.OldPolicy.Route, input.OldPolicy.Method)
 		if err != nil {
 			helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
 				"error_message": "error check permission",
@@ -239,8 +264,15 @@ func (r controller) DeleteAction(ctx *gin.Context) {
 		})
 		return
 	}
+	if err := input.Validate(); err != nil {
+		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+			"error":         err.Error(),
+			"error_message": "invalid input edit permission",
+		})
+		return
+	}
 
-	enforcer := configs.GetPermissionInstance()
+	enforcer := r.enforcer()
 	if input.PType == "p" {
 		hasPolicy, err := enforcer.HasPolicy(input.Subject, input.Route, input.Method)
 		if err != nil {
@@ -328,8 +360,15 @@ func (r controller) CreateAction(ctx *gin.Context) {
 		})
 		return
 	}
+	if err := input.Validate(); err != nil {
+		helpers.NewResponse(ctx, http.StatusBadRequest, map[string]interface{}{
+			"error":         err.Error(),
+			"error_message": "invalid input create permission",
+		})
+		return
+	}
 
-	enforcer := configs.GetPermissionInstance()
+	enforcer := r.enforcer()
 	if input.PType == "p" {
 		hasPolicy, err := enforcer.HasPolicy(input.Subject, input.Route, input.Method)
 		if err != nil {

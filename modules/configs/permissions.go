@@ -2,17 +2,17 @@ package configs
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 
 	sqladapter "github.com/Blank-Xu/sql-adapter"
 	"github.com/casbin/casbin/v3"
+	"github.com/casbin/casbin/v3/persist"
 )
 
 type permissionUtil struct {
-	enforcer *casbin.Enforcer
+	enforcer *casbin.SyncedEnforcer
 }
 
 var permissionInstance *permissionUtil
@@ -20,7 +20,7 @@ var permissionMutex sync.Mutex
 
 // GetPermissionInstance lazily builds the enforcer. A failed init is not cached,
 // so the next call retries instead of dereferencing a nil instance.
-func GetPermissionInstance() *casbin.Enforcer {
+func GetPermissionInstance() *casbin.SyncedEnforcer {
 	permissionMutex.Lock()
 	defer permissionMutex.Unlock()
 
@@ -43,23 +43,29 @@ func GetPermissionInstance() *casbin.Enforcer {
 		panic(err)
 	}
 
-	enforcer, err := casbin.NewEnforcer("./modules/configs/rbac_model.conf", adapterSQL)
+	enforcer, err := NewPermissionEnforcer("./modules/configs/rbac_model.conf", adapterSQL)
 	if err != nil {
 		panic(err)
 	}
-
-	// Load the policy from DB.
-	if err = enforcer.LoadPolicy(); err != nil {
-		fmt.Println("LoadPolicy failed, err: ", err)
-	}
-
-	enforcer.AddFunction("RouteMatch", RouteMatchFunction)
 
 	permissionInstance = &permissionUtil{
 		enforcer: enforcer,
 	}
 
 	return permissionInstance.enforcer
+}
+
+// NewPermissionEnforcer builds the RBAC enforcer and loads its policies from the
+// adapter; a failed load is returned as an error. It is a SyncedEnforcer because
+// requests enforce concurrently while the permissions API edits policies.
+func NewPermissionEnforcer(modelPath string, adapter persist.Adapter) (*casbin.SyncedEnforcer, error) {
+	enforcer, err := casbin.NewSyncedEnforcer(modelPath, adapter)
+	if err != nil {
+		return nil, err
+	}
+
+	enforcer.AddFunction("RouteMatch", RouteMatchFunction)
+	return enforcer, nil
 }
 
 func routeMatch(key1 string, key2 string) bool {
