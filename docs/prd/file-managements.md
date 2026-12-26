@@ -2,7 +2,7 @@
 
 - Status: Implemented v1 (see §12), owner decisions in §9
 - Owner: TBD
-- Related modules: `modules/storages` (input), new `modules/file_managements`, `modules/tasks` (worker),
+- Related modules: `modules/storages` (input), new `modules/file_managements`, `tasks` (worker),
   new `pkg/file_processor_helper` (third-party client template)
 - Author: generated with Claude Code from codebase research on 2026-10-13, revised the same day with owner decisions
 
@@ -41,7 +41,7 @@ provider.
 | Status constants | Integer constants in `constant/constants.go` with label maps in `constant/constant_models/`. |
 | State machine | `looplab/fsm v1.0.4` is already a direct, vendored dependency, used by `bussiness_flow/` for transactions. This module uses the package directly with its own small FSM and does not reuse `bussiness_flow` (§9 Q5). |
 | HTTP client | `go-resty/resty/v2 v2.17.2` is already direct and vendored. `pkg/go2rtc_helper` is the house pattern for a resty client (env-configured `New()`, typed `Error`, `checkStatus`). |
-| Async jobs | RabbitMQ through vendored `go-helper/rabbitmq`. Consumers are CLI commands in `modules/tasks/*_commands.go` run by `cmd/tasks/commands.go`. The handler signature is `func(rabbitmq.ConsumerHandlerData)` with no error return. Messages are acked after the handler returns; only a panic triggers the library retry. `NewBaseQueue` blocks until connected (it sleeps 5 s before each dial). `Publish` mutates a shared message struct, so concurrent publishes on one `QueueSetup` must be serialized. |
+| Async jobs | RabbitMQ through vendored `go-helper/rabbitmq`. Consumers are CLI commands in `tasks/*_commands.go` run by `cmd/tasks/commands.go`. The handler signature is `func(rabbitmq.ConsumerHandlerData)` with no error return. Messages are acked after the handler returns; only a panic triggers the library retry. `NewBaseQueue` blocks until connected (it sleeps 5 s before each dial). `Publish` mutates a shared message struct, so concurrent publishes on one `QueueSetup` must be serialized. |
 | Activity log | `activitylog.RegisterCallbacks(db)` logs GORM writes automatically. The actor comes from `activitylog.WithActor(db, userID)`; the worker uses actor `0` (system). |
 | RBAC | Casbin checks `(role, URL path, method)`. New routes need policy rows for non-admin roles. Admin has allow-all. |
 | Migrations | Separate repo `../database-migration`, Flyway-style `mysql/V{n}__*.sql` + `postgres/V{n}__*.sql`. Latest is `V4`. IDs are `bigint unsigned AUTO_INCREMENT` (`models.IDType` = `uint64`). |
@@ -339,8 +339,8 @@ Response is **201**.
   reloads state from the DB. The queue is durable and messages are persistent, so jobs survive a
   broker restart.
 - CLI command `handler-file-management-event` (alias `hfme`) in
-  `modules/tasks/file_management_commands.go`. The handler logic lives in
-  `modules/tasks/handlers/file_managements.go` (no gin), next to the other queue handlers. State
+  `tasks/file_management_commands.go`. The handler logic lives in
+  `tasks/handlers/file_managements.go` (no gin), next to the other queue handlers. State
   rules, meta builders and processors stay in `modules/file_managements`.
 - Per message:
   1. Load the job. If it is missing, or `process` fails (not `new`, e.g. cancelled or already
@@ -395,8 +395,8 @@ modules/file_managements/
 modules/models/file_managements.go, file_management_meta.go
 constant/constants.go, constant/constant_models/file_managements.go,
 constant/queue_name.go, constant/event_name.go
-modules/tasks/file_management_commands.go (+ registered in base.go)
-modules/tasks/handlers/file_managements.go (queue handler)
+tasks/file_management_commands.go (+ registered in base.go)
+tasks/handlers/file_managements.go (queue handler)
 cmd/servers/main/main.go (wired behind FILE_MANAGEMENT_ENABLED)
 ../database-migration/{mysql,postgres}/V5__file_managements.sql
 .env.example
@@ -476,7 +476,7 @@ All milestones in §11 are implemented, except RBAC policy rows and regenerating
 | Models, constants | `modules/models/file_managements.go`, `file_management_meta.go`, `constant/constants.go`, `constant/constant_models/file_managements.go`, `constant/{queue,event}_name.go` |
 | Client template | `pkg/file_processor_helper/client.go` |
 | Module | `modules/file_managements/` |
-| Worker command | `modules/tasks/file_management_commands.go` (`go run cmd/tasks/commands.go handler-file-management-event`) |
+| Worker command | `tasks/file_management_commands.go` (`go run cmd/tasks/commands.go handler-file-management-event`) |
 | Storage access for the worker | `storages.OpenStoredFile` (`modules/storages/service.go`) |
 | Wiring | `cmd/servers/main/main.go`, behind `FILE_MANAGEMENT_ENABLED` |
 | Tests | `pkg/file_processor_helper/client_test.go`, `modules/file_managements/*_test.go` (sqlite with activity-log callbacks, passes with `-race`) |

@@ -6,7 +6,7 @@ import (
 	"os"
 	"sort"
 
-	"go-api/modules/tasks"
+	"go-api/tasks"
 
 	"github.com/urfave/cli/v3"
 )

@@ -7,7 +7,7 @@ import (
 	"go-api/constant"
 	"go-api/modules/configs"
 	"go-api/modules/file_managements"
-	"go-api/modules/tasks/handlers"
+	"go-api/tasks/handlers"
 
 	"github.com/fari-99/go-helper/rabbitmq"
 	"github.com/urfave/cli/v3"

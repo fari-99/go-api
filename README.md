@@ -279,7 +279,7 @@ To debug a failed query, look in the server log for lines starting with `error d
   UPDATE storages SET mime = 'image/jpeg' WHERE filename LIKE '%.jpg' AND mime IN ('image/png', 'image/gif');
   ```
 - [ ] **Review the allowlist** once scanning is in place, if a feature needs legacy Office files or other types.
-- [ ] **Failing checks unrelated to uploads.** `go test ./...` fails `go vet`'s non-constant format string check in `modules/hasura`, `modules/tasks`, `cmd/tasks` and `pkg/keycloaks`. `modules/configs` tests need a live Redis.
+- [ ] **Failing checks unrelated to uploads.** `go test ./...` fails `go vet`'s non-constant format string check in `modules/hasura`, `tasks`, `cmd/tasks` and `pkg/keycloaks`. `modules/configs` tests need a live Redis.
 
 ---
 

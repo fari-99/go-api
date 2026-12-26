@@ -45,7 +45,7 @@ func TestMigratePolicySubjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	enforcer, err := configs.NewPermissionEnforcer("../configs/rbac_model.conf", adapter)
+	enforcer, err := configs.NewPermissionEnforcer("../modules/configs/rbac_model.conf", adapter)
 	if err != nil {
 		t.Fatal(err)
 	}
