@@ -1,6 +1,6 @@
 package state_machine
 
-import "go-api/modules/configs"
+import "go-api/configs"
 
 type Repository interface {
 }

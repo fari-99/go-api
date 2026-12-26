@@ -11,10 +11,10 @@ import (
 	gohelper "github.com/fari-99/go-helper"
 	"github.com/spf13/cast"
 
+	"go-api/configs"
 	"go-api/constant"
 	"go-api/constant/constant_models"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 
 	paginator "github.com/dmitryburov/gorm-paginator"

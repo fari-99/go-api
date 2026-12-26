@@ -3,7 +3,7 @@ package notifications
 import (
 	"fmt"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 
 	"gopkg.in/gomail.v2"
 )

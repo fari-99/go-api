@@ -7,7 +7,7 @@ import (
 
 	openapi "github.com/twilio/twilio-go/rest/api/v2010"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 const SmsTwilio = "twilio"

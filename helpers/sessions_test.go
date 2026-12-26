@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 // These tests exercise the real Redis session store (same instance used by

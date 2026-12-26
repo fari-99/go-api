@@ -5,9 +5,9 @@ import (
 
 	gohelper "github.com/fari-99/go-helper"
 
+	"go-api/configs"
 	"go-api/constant"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 	"go-api/modules/users"
 

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 
 	paginator "github.com/dmitryburov/gorm-paginator"

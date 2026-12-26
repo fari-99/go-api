@@ -3,8 +3,8 @@ package redis_cache
 import (
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"net/http"
 	"time"
 

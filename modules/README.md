@@ -21,7 +21,7 @@ This directory contains the core business logic of the application, divided into
 - **State Machine**: Implementation of Finite State Machines for business process automation.
 
 ### 📐 Configuration & Storage
-- **Configs**: Application-wide configurations including database, Redis, and service integrations.
+- **[Configs](../configs)** (top-level `configs/`): Application-wide configurations including database, Redis, and service integrations.
 - **Storages**: Multi-backend storage system for local and cloud (S3) file management.
 
 ### 🛡️ Middleware & RBAC

@@ -13,9 +13,9 @@ import (
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/urfave/cli/v3"
 
+	"go-api/configs"
+	"go-api/configs/kafka"
 	"go-api/helpers"
-	"go-api/modules/configs"
-	"go-api/modules/configs/kafka"
 )
 
 func (base *BaseCommand) getTestingCommands() []*cli.Command {

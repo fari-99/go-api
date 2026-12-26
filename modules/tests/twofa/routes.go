@@ -3,7 +3,7 @@ package twofa
 import (
 	"log"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 	"go-api/modules/middleware"
 
 	"github.com/gin-gonic/gin"

@@ -2,7 +2,7 @@ package emails
 
 import (
 	"github.com/gin-gonic/gin"
-	"go-api/modules/configs"
+	"go-api/configs"
 	"log"
 )
 

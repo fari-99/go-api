@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
+	"go-api/configs"
 	"go-api/constant"
-	"go-api/modules/configs"
 	"go-api/modules/file_managements"
 	"go-api/tasks/handlers"
 

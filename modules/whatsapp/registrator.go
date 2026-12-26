@@ -3,7 +3,7 @@ package whatsapp
 import (
 	"log"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 
 	"github.com/gin-gonic/gin"
 )

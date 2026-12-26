@@ -43,7 +43,7 @@ func GetPermissionInstance() *casbin.SyncedEnforcer {
 		panic(err)
 	}
 
-	enforcer, err := NewPermissionEnforcer("./modules/configs/rbac_model.conf", adapterSQL)
+	enforcer, err := NewPermissionEnforcer("./configs/rbac_model.conf", adapterSQL)
 	if err != nil {
 		panic(err)
 	}

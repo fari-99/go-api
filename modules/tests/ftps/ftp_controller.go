@@ -9,8 +9,8 @@ import (
 	gohelper "github.com/fari-99/go-helper"
 	"github.com/gin-gonic/gin"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 )
 
 type FtpController struct {

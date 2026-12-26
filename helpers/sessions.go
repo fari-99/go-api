@@ -11,7 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/spf13/cast"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 	"go-api/modules/models"
 )
 

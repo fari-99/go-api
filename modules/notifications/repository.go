@@ -9,9 +9,9 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"go-api/configs"
 	"go-api/constant"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 )
 

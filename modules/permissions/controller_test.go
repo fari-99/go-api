@@ -18,8 +18,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 )
 
@@ -60,7 +60,7 @@ func setup(t *testing.T, policies ...[]string) (*gin.Engine, *casbin.SyncedEnfor
 	if err != nil {
 		t.Fatal(err)
 	}
-	enforcer, err := configs.NewPermissionEnforcer("../configs/rbac_model.conf", adapter)
+	enforcer, err := configs.NewPermissionEnforcer("../../configs/rbac_model.conf", adapter)
 	if err != nil {
 		t.Fatal(err)
 	}

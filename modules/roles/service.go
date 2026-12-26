@@ -6,7 +6,7 @@ import (
 	paginator "github.com/dmitryburov/gorm-paginator"
 	"github.com/gin-gonic/gin"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 	"go-api/modules/models"
 )
 

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 const CounterTypeTotp = "counter_totp"

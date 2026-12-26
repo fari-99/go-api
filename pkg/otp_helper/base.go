@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/redis/go-redis/v9"

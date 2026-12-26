@@ -7,8 +7,8 @@ import (
 	"github.com/dgryski/dgoogauth"
 	"github.com/gin-gonic/gin"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/twoFA"
 )
 

@@ -8,7 +8,7 @@ import (
 
 	_ "github.com/joho/godotenv/autoload"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 	"go-api/modules/tests/crypts"
 	"go-api/modules/tests/csrf"
 	"go-api/modules/tests/emails"

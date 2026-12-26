@@ -15,9 +15,9 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 
+	"go-api/configs"
 	"go-api/constant"
 	"go-api/helpers"
-	"go-api/modules/configs"
 )
 
 const WhatsappTwilio = "twilio"

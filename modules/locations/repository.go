@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 
 	"github.com/gin-gonic/gin"

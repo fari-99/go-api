@@ -12,8 +12,8 @@ import (
 	"github.com/urfave/cli/v3"
 	"gorm.io/gorm"
 
+	"go-api/configs"
 	"go-api/constant/constant_models"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 )
 

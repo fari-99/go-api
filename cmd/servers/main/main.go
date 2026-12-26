@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"go-api/configs"
 	"go-api/helpers/activitylog"
 	"go-api/modules/auths"
-	"go-api/modules/configs"
 	"go-api/modules/file_managements"
 	"go-api/modules/hasura"
 	"go-api/modules/locations"

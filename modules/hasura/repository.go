@@ -3,8 +3,8 @@ package hasura
 import (
 	"errors"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

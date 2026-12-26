@@ -67,7 +67,7 @@ to disk.
   `authServe` validates the JWT *and* a live Redis session (`GET {uuid}:access_token`), so
   revoking the Redis key invalidates the token before JWT expiry. Refresh does reuse detection
   via a `{uuid}:family` record (`SetFamily`/`CheckFamily`, `helpers/sessions.go:398-420`).
-- Redis: `modules/configs/redis.go` has a generic prefix-driven convention —
+- Redis: `configs/redis.go` has a generic prefix-driven convention —
   `GetRedis(prefix)` reads `{PREFIX}_HOST/PORT/PASSWORD/DB/...` and returns a singleton per
   prefix. Existing prefixes: `REDIS_CACHE_DB=1`, `REDIS_SESSION_DB=2`, `REDIS_COUNTING_DB=3`,
   `REDIS_LOCK_DB=4`, all on one instance. Because host/port are per-prefix, a new prefix can
@@ -171,7 +171,7 @@ handshake: `wss://.../ws/storages/upload?token=<encrypted_access_token>`.
 
 ### 5.4 Storage backend wiring and the new streaming package
 
-- **Backend selector:** `STORAGE_DRIVER=local|s3|gcs` in `.env`, read once in `modules/configs`.
+- **Backend selector:** `STORAGE_DRIVER=local|s3|gcs` in `.env`, read once in `configs`.
   The REST `Uploads` service calls `SetAwsS3(nil)` / `SetGoogleGCS(nil)` accordingly (the
   vendored setters already read `S3_*` / `GCS_*` env when passed `nil`). This fixes the REST gap.
 - **Reuse rule (decision):** create a new package only where the vendored function can't do
@@ -377,7 +377,7 @@ No open questions remain blocking implementation.
 | WebSocket library (vendored, indirect today) | `vendor/github.com/coder/websocket` |
 | Session helpers | `helpers/sessions.go` |
 | Auth middleware | `modules/middleware/middleware_auth.go` |
-| Redis client factory | `modules/configs/redis.go` |
+| Redis client factory | `configs/redis.go` |
 | Redis config (env) | `global.env` (repo root) |
 | S3/GCS/JWT env vars | `.env`, `.env.example` |
 | Composition root | `cmd/servers/main/main.go` |
@@ -389,7 +389,7 @@ All milestones in §9 are implemented.
 | Milestone | Where |
 |---|---|
 | 1. `STORAGE_DRIVER` for REST | `modules/storages/service.go` (`newStorageBase`) |
-| 2. Token issue/refresh, encryption, decrypt middleware, `REDIS_WS_AUTH` | `modules/ws_auth/`, `modules/configs/redis.go` |
+| 2. Token issue/refresh, encryption, decrypt middleware, `REDIS_WS_AUTH` | `modules/ws_auth/`, `configs/redis.go` |
 | 3. WS endpoint `GET /ws/storages/upload`, ping/renew/watchdog | `modules/storages/ws_controller.go`, `registrator.go` |
 | 4. Streaming storage package, protocol, limits, concurrency, `models.Storages` insert | `pkg/wsstorage/`, `modules/storages/ws_*.go` |
 | 5. Tests | `pkg/wsstorage/*_test.go`, `modules/ws_auth/service_test.go`, `modules/storages/ws_controller_test.go` |

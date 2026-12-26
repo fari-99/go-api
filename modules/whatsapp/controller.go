@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
+	"go-api/configs"
 	"go-api/constant"
-	"go-api/modules/configs"
 
 	"github.com/gin-gonic/gin"
 	"github.com/skip2/go-qrcode"

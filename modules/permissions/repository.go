@@ -1,7 +1,7 @@
 package permissions
 
 import (
-	"go-api/modules/configs"
+	"go-api/configs"
 	"go-api/modules/models"
 	"go-api/modules/users"
 

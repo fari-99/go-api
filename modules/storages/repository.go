@@ -3,9 +3,9 @@ package storages
 import (
 	"errors"
 
+	"go-api/configs"
 	"go-api/constant"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/models"
 
 	paginator "github.com/dmitryburov/gorm-paginator"

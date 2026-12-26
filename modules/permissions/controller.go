@@ -3,9 +3,9 @@ package permissions
 import (
 	"net/http"
 
+	"go-api/configs"
 	"go-api/constant/constant_models"
 	"go-api/helpers"
-	"go-api/modules/configs"
 	"go-api/modules/middleware"
 
 	"github.com/casbin/casbin/v3"

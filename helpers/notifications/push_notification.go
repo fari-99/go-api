@@ -6,7 +6,7 @@ import (
 
 	"firebase.google.com/go/v4/messaging"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 // PushNotificationData holds the payload for a single FCM push notification.

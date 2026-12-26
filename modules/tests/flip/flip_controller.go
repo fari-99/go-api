@@ -17,8 +17,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cast"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 )
 
 type controller struct {

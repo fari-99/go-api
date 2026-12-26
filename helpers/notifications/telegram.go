@@ -4,7 +4,7 @@ import (
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/spf13/cast"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 type TelegramData struct {

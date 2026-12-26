@@ -9,8 +9,8 @@ import (
 	"github.com/xendit/xendit-go/v7"
 	"github.com/xendit/xendit-go/v7/customer"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 )
 
 type controller struct {

@@ -25,8 +25,8 @@ ENV APP_NAME=go-api
 
 WORKDIR /app
 COPY --from=builder /out/commands /app/commands
-# read relative to the working directory, see modules/configs/permissions.go
-COPY modules/configs/rbac_model.conf /app/modules/configs/rbac_model.conf
+# read relative to the working directory, see configs/permissions.go
+COPY configs/rbac_model.conf /app/configs/rbac_model.conf
 
 # a mounted /data/storages must be writable by uid 10001
 USER app

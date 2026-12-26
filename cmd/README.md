@@ -22,7 +22,13 @@ go run cmd/servers/main/main.go
 
 To run a specific background task:
 ```bash
-go run cmd/tasks/<task_name>/main.go
+go run ./cmd/tasks <command>
+
+# example: the file management queue consumer
+go run ./cmd/tasks handler-file-management-event
+
+# list all commands
+go run ./cmd/tasks --help
 ```
 
 ## 🐳 Docker images

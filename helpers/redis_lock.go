@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-redsync/redsync/v4"
 
-	"go-api/modules/configs"
+	"go-api/configs"
 )
 
 type RedisLockHelper struct {

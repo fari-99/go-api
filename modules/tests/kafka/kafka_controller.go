@@ -2,9 +2,9 @@ package kafka
 
 import (
 	"fmt"
+	"go-api/configs"
+	"go-api/configs/kafka"
 	"go-api/helpers"
-	"go-api/modules/configs"
-	"go-api/modules/configs/kafka"
 	"log"
 	"net/http"
 	"os"

@@ -7,8 +7,8 @@ import (
 	"github.com/fari-99/go-helper/rabbitmq"
 	"github.com/gin-gonic/gin"
 
+	"go-api/configs"
 	"go-api/helpers"
-	"go-api/modules/configs"
 )
 
 type RabbitMqController struct {

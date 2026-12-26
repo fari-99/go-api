@@ -11,8 +11,8 @@ import (
 	"github.com/fari-99/go-helper/rabbitmq"
 	"github.com/spf13/cast"
 
+	"go-api/configs/kafka"
 	"go-api/helpers/activitylog"
-	"go-api/modules/configs/kafka"
 )
 
 // Activity log destinations, selected with ACTIVITY_LOG_DRIVER.

@@ -102,6 +102,6 @@ This is exactly what [`WhatsappManager.vue`](../../../vue-frontend/src/component
 Every route requires the standard `Authorization: Bearer <access-token>` JWT used across the API — see the top-level [README](../../README.md) for how to obtain one.
 
 ## 📝 Notes
-- The linked device shows up as **Chrome** in WhatsApp's Linked Devices list (configured in [`configs/whatsapp.go`](../configs/whatsapp.go) via `store.DeviceProps`) instead of the `whatsmeow` library default.
+- The linked device shows up as **Chrome** in WhatsApp's Linked Devices list (configured in [`configs/whatsapp.go`](../../configs/whatsapp.go) via `store.DeviceProps`) instead of the `whatsmeow` library default.
 - Pairing state lives in Postgres, independent of Redis — Redis only caches the transient QR code and its TTL.
 - `whatsmeow` itself is very chatty at `DEBUG` (websocket frames, IQ stanzas, every QR rotation). Set `WHATSAPP_LOG_LEVEL` in `.env` to `WARN` (default) or `ERROR` to quiet it down, or back to `DEBUG` when actually troubleshooting the client.

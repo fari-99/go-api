@@ -3,7 +3,7 @@
 ## 📝 Description
 This repository serves as a robust, production-ready foundation for a Go-based API service. It is designed with a focus on clean architecture, scalability, and modern backend practices. The project integrates multiple third-party services, implementing advanced features like distributed locking, multi-channel notifications, and complex state machine logic.
 
-Built with **Go 1.25.0**, this project is an ongoing journey in mastering backend engineering, demonstrating best practices in API design, security, and infrastructure integration.
+Built with **Go 1.27**, this project is an ongoing journey in mastering backend engineering, demonstrating best practices in API design, security, and infrastructure integration.
 
 ---
 
@@ -39,6 +39,41 @@ Built with **Go 1.25.0**, this project is an ongoing journey in mastering backen
 - **Security Camera Streaming**: Integration with `go2rtc` for real-time video stream synchronization.
 - **WhatsApp Integration**: Native WhatsApp automation using `whatsmeow`.
 - **PDF Generation**: HTML-to-PDF conversion using `wkhtmltopdf`.
+
+---
+
+## 🗂️ Folder Structure
+
+```
+go-api/
+├── cmd/                    # Entry points (main packages)
+│   ├── servers/main/       # HTTP server
+│   ├── servers/main_test/  # Server with the test endpoints
+│   └── tasks/              # CLI for tasks and queue consumers; genkey/ generates JWK keys
+├── configs/                # Connections and setup: database, Redis, Kafka, Casbin, ...
+├── constant/               # Shared constants: statuses, event names, queue names, ...
+├── modules/                # Business logic, one folder per module
+│   ├── <name>/             # controller.go, service.go, repository.go, requests.go, registrator.go
+│   ├── middleware/         # Gin middleware used by the module routes
+│   ├── models/             # GORM models shared by all modules
+│   └── tests/              # Test endpoints; copy_modules is the template for a new module
+├── tasks/                  # CLI commands run by cmd/tasks
+│   └── handlers/           # Queue handlers: notifications, file managements
+├── helpers/                # App helpers: responses, sessions, database, activity log, ...
+├── pkg/                    # Reusable packages: OTP, Redis, go2rtc, Keycloak, file processor
+├── bussiness_flow/         # State machine flows: transactions, properties
+├── payment-gateways/       # Payment gateway definitions (Faspay)
+├── docs/                   # PRDs and generated Swagger/OpenAPI files
+├── tools/                  # Development tools (OpenAPI 3 generator)
+└── storages/               # Local files, not tracked by git
+```
+
+**Where new code goes**
+- New API feature: copy `modules/tests/copy_modules` to `modules/<name>/`.
+- New queue consumer: put the handler in `tasks/handlers/`, then register its command in `tasks/`.
+- New connection or third-party client setup: `configs/`.
+
+More detail: [cmd](cmd/README.md), [modules](modules/README.md), [helpers](helpers/README.md), [pkg](pkg/README.md), [bussiness_flow](bussiness_flow/README.md).
 
 ---
 
@@ -79,7 +114,7 @@ Built with **Go 1.25.0**, this project is an ongoing journey in mastering backen
 
 ## 🛡️ RBAC / Permissions
 
-Authorization uses Casbin (`api_rule_access` table, model in `modules/configs/rbac_model.conf`). A request passes only if one of the user's roles has a policy matching the route and method.
+Authorization uses Casbin (`api_rule_access` table, model in `configs/rbac_model.conf`). A request passes only if one of the user's roles has a policy matching the route and method.
 
 ### How it is wired
 - RBAC is **opt-in per module**, not global. `cmd/servers/main/main.go` builds an `authorized` handler (authentication, then RBAC) and passes it to each registrator. A new module must be given `authorized` to be enforced.
@@ -279,7 +314,7 @@ To debug a failed query, look in the server log for lines starting with `error d
   UPDATE storages SET mime = 'image/jpeg' WHERE filename LIKE '%.jpg' AND mime IN ('image/png', 'image/gif');
   ```
 - [ ] **Review the allowlist** once scanning is in place, if a feature needs legacy Office files or other types.
-- [ ] **Failing checks unrelated to uploads.** `go test ./...` fails `go vet`'s non-constant format string check in `modules/hasura`, `tasks`, `cmd/tasks` and `pkg/keycloaks`. `modules/configs` tests need a live Redis.
+- [ ] **Failing checks unrelated to uploads.** `go test ./...` fails `go vet`'s non-constant format string check in `modules/hasura`, `tasks`, `cmd/tasks` and `pkg/keycloaks`. `configs` tests need a live Redis.
 
 ---
 
