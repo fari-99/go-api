@@ -61,9 +61,9 @@ func newStateMachine(status int8) (*fsm.FSM, error) {
 	return fsm.NewFSM(state, stateEvents, nil), nil
 }
 
-// nextStatus returns the status reached by firing event from status, or an error when the
+// NextStatus returns the status reached by firing event from status, or an error when the
 // event is not allowed (fsm.InvalidEventError) or the status is unknown.
-func nextStatus(ctx context.Context, status int8, event string) (int8, error) {
+func NextStatus(ctx context.Context, status int8, event string) (int8, error) {
 	stateMachine, err := newStateMachine(status)
 	if err != nil {
 		return 0, err

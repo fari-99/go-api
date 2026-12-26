@@ -1,20 +1,16 @@
 package file_managements
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"go-api/constant"
 	"go-api/modules/models"
-	"go-api/modules/storages"
 )
 
 func TestProbeClassify(t *testing.T) {
@@ -121,55 +117,6 @@ func TestQueueUploadedQueuesMediaOnly(t *testing.T) {
 	}
 }
 
-// discardingProcessor records Discard calls.
-type discardingProcessor struct {
-	fakeProcessor
-	discarded *[]*Result
-}
-
-func (p discardingProcessor) Discard(_ context.Context, result *Result) {
-	*p.discarded = append(*p.discarded, result)
-}
-
-func TestWorkerDiscardsResultWhenCancelledDuringProcessing(t *testing.T) {
-	repo, db := newTestRepo(t)
-
-	var id uint64
-	var discarded []*Result
-	registry := NewRegistry(discardingProcessor{discarded: &discarded, fakeProcessor: fakeProcessor{
-		process: func(ctx context.Context, job Job) (*Result, error) {
-			if _, err := newTestService(repo, NewRegistry(fakeProcessor{}), &fakePublisher{}, testUserID).Cancel(newGinContext(), id); err != nil {
-				t.Errorf("cancel during processing: %v", err)
-			}
-			return &Result{Output: map[string]string{"storage_id": "99"}}, nil
-		},
-	}})
-
-	id = createJob(t, repo, registry, createStorage(t, db, testUserID, "application/pdf", "report.pdf"))
-	if err := newTestWorker(t, repo, registry, "pdf").Process(context.Background(), id); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(discarded) != 1 || discarded[0].Output["storage_id"] != "99" {
-		t.Errorf("discarded = %v, want the dropped result", discarded)
-	}
-}
-
-func TestWorkerKeepsResultWhenRecorded(t *testing.T) {
-	repo, db := newTestRepo(t)
-
-	var discarded []*Result
-	registry := NewRegistry(discardingProcessor{discarded: &discarded})
-	id := createJob(t, repo, registry, createStorage(t, db, testUserID, "application/pdf", "report.pdf"))
-	if err := newTestWorker(t, repo, registry, "pdf").Process(context.Background(), id); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(discarded) != 0 || getStatus(t, db, id) != constant.FileManagementCompleted {
-		t.Errorf("discarded = %v, status = %d", discarded, getStatus(t, db, id))
-	}
-}
-
 func testMediaConfig() mediaConfig {
 	return mediaConfig{
 		ffmpegPath:        "ffmpeg",
@@ -180,132 +127,6 @@ func testMediaConfig() mediaConfig {
 		videoCRF:          28,
 		videoPreset:       "ultrafast",
 		videoAudioBitrate: "96k",
-	}
-}
-
-func requireFFmpeg(t *testing.T) {
-	t.Helper()
-	for _, tool := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("%s not installed", tool)
-		}
-	}
-}
-
-// writeLocalUpload generates a test file with ffmpeg where the local driver expects an upload.
-func writeLocalUpload(t *testing.T, storagePath, filename string, ffmpegInput ...string) {
-	t.Helper()
-
-	dir := filepath.Join(storagePath, "media", "2026/12/")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y"}, ffmpegInput...)
-	args = append(args, filepath.Join(dir, filename))
-	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
-		t.Fatalf("generate %s: %v %s", filename, err, out)
-	}
-}
-
-func TestMediaTranscodeEndToEnd(t *testing.T) {
-	requireFFmpeg(t)
-
-	storagePath := t.TempDir()
-	t.Setenv("STORAGE_DRIVER", "local")
-	t.Setenv("LOCAL_STORAGE_PATH", storagePath)
-
-	writeLocalUpload(t, storagePath, "voice.wav", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-ac", "2")
-	writeLocalUpload(t, storagePath, "clip.avi",
-		"-f", "lavfi", "-i", "testsrc=size=320x242:rate=10:duration=1",
-		"-f", "lavfi", "-i", "sine=duration=1", "-c:v", "mpeg4", "-c:a", "mp2", "-shortest")
-	writeLocalUpload(t, storagePath, "list.m3u8", "-f", "lavfi", "-i", "sine=duration=1", "-f", "hls")
-
-	cases := []struct {
-		filename, mime string
-		wantKind       string // "" = must fail
-		wantStreams    string
-	}{
-		{"voice.wav", "audio/wav", mediaKindAudio, "aac\n"},
-		{"clip.avi", "video/x-msvideo", mediaKindVideo, "h264,158,120\naac\n"},
-		// a playlist renamed as audio must never reach ffmpeg
-		{"list.m3u8", "application/octet-stream", "", ""},
-	}
-
-	repo, db := newTestRepo(t)
-	processor := mediaProcessor{config: testMediaConfig(), maxBytes: 50 << 20, timeout: 0, store: localMediaStore{repo: repo}}
-	registry := NewRegistry(processor)
-	worker := NewWorker(repo, registry)
-
-	for _, c := range cases {
-		source := models.Storages{
-			Type: "media", Path: "2026/12/", Filename: c.filename, Mime: c.mime,
-			OriginalFilename: c.filename, Status: constant.StatusActive, CreatedBy: testUserID,
-		}
-		if c.wantKind == "" {
-			source.OriginalFilename = "list.mp3" // pass the extension check
-		}
-		if err := db.Create(&source).Error; err != nil {
-			t.Fatal(err)
-		}
-
-		svc := newTestService(repo, registry, &fakePublisher{}, testUserID)
-		svc.QueueUploaded(newGinContext(), []models.Storages{source})
-		if c.wantKind == "" {
-			// octet-stream is not queued on upload; create it by hand like a user would
-			if _, _, err := svc.Create(newGinContext(), CreateFileManagementRequest{StorageID: source.ID.Uint64(), Action: ActionMediaTranscode}); err != nil {
-				t.Fatalf("%s: create: %v", c.filename, err)
-			}
-		}
-
-		var job models.FileManagements
-		if err := db.Where("storage_id = ?", source.ID).First(&job).Error; err != nil {
-			t.Fatalf("%s: job not queued: %v", c.filename, err)
-		}
-		if err := worker.Process(context.Background(), job.ID.Uint64()); err != nil {
-			t.Fatalf("%s: process: %v", c.filename, err)
-		}
-
-		detail := getDetail(t, repo, registry, job.ID.Uint64())
-		if c.wantKind == "" {
-			if detail.Status != constant.FileManagementFailed || detail.Error == nil || detail.Error.Code != "unsupported_media" {
-				t.Errorf("%s: status %d, error %+v, want unsupported_media", c.filename, detail.Status, detail.Error)
-			}
-			continue
-		}
-
-		output := detail.Meta[MetaGroupOutput][mediaOutputType]
-		if detail.Status != constant.FileManagementCompleted || output["kind"] != c.wantKind {
-			t.Fatalf("%s: status %d, error %+v, output %v", c.filename, detail.Status, detail.Error, output)
-		}
-
-		outputID, _ := strconv.ParseUint(output["storage_id"], 10, 64)
-		converted, notFound, err := repo.GetStorage(context.Background(), outputID)
-		if err != nil || notFound {
-			t.Fatalf("%s: converted storage %d: %v", c.filename, outputID, err)
-		}
-		if converted.CreatedBy.Uint64() != testUserID || converted.Mime != output["mime"] ||
-			converted.OriginalFilename != strings.TrimSuffix(c.filename, filepath.Ext(c.filename))+filepath.Ext(converted.Filename) {
-			t.Errorf("%s: converted record %+v", c.filename, converted)
-		}
-
-		file, err := storages.OpenStoredFile(*converted)
-		if err != nil {
-			t.Fatalf("%s: open converted: %v", c.filename, err)
-		}
-		content, _ := os.ReadFile(file.Name())
-		_ = file.Close()
-
-		// faststart: the index (moov) must come before the media data (mdat)
-		if moov, mdat := bytes.Index(content, []byte("moov")), bytes.Index(content, []byte("mdat")); moov < 0 || moov > mdat {
-			t.Errorf("%s: moov at %d, mdat at %d, want moov first", c.filename, moov, mdat)
-		}
-
-		streams, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height",
-			"-of", "csv=p=0", file.Name()).Output()
-		if err != nil || string(streams) != c.wantStreams {
-			t.Errorf("%s: streams %q (err %v), want %q", c.filename, streams, err, c.wantStreams)
-		}
 	}
 }
 

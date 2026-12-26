@@ -358,7 +358,7 @@ func (s localMediaStore) Save(ctx context.Context, source models.Storages, outpu
 		Visibility:       storages.DerivedVisibility(source.Visibility),
 	}
 
-	if err := s.repo.CreateStorage(ctx, &storageModel, systemActorID); err != nil {
+	if err := s.repo.CreateStorage(ctx, &storageModel, SystemActorID); err != nil {
 		_ = storages.RemoveLocalFile(storageModel)
 		return nil, err
 	}
@@ -375,7 +375,7 @@ func (s localMediaStore) Discard(ctx context.Context, storageID uint64) error {
 	if err := storages.RemoveLocalFile(*storageModel); err != nil {
 		return err
 	}
-	return s.repo.DeleteStorage(ctx, storageID, systemActorID)
+	return s.repo.DeleteStorage(ctx, storageID, SystemActorID)
 }
 
 // convertedFilename is "talk.wav" -> "talk.m4a".

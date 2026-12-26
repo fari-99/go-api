@@ -340,7 +340,8 @@ Response is **201**.
   broker restart.
 - CLI command `handler-file-management-event` (alias `hfme`) in
   `modules/tasks/file_management_commands.go`. The handler logic lives in
-  `modules/file_managements/worker.go` (no gin), so the module owns its own state handling.
+  `modules/tasks/handlers/file_managements.go` (no gin), next to the other queue handlers. State
+  rules, meta builders and processors stay in `modules/file_managements`.
 - Per message:
   1. Load the job. If it is missing, or `process` fails (not `new`, e.g. cancelled or already
      taken), skip it.
@@ -391,11 +392,11 @@ modules/file_managements/
   processors.go   (Processor, ProcessError, registry, uploadProcessor, example actions)
   meta.go         (meta row builders, grouping for responses)
   publisher.go    (RabbitMQ publisher)
-  worker.go       (queue handler)
 modules/models/file_managements.go, file_management_meta.go
 constant/constants.go, constant/constant_models/file_managements.go,
 constant/queue_name.go, constant/event_name.go
 modules/tasks/file_management_commands.go (+ registered in base.go)
+modules/tasks/handlers/file_managements.go (queue handler)
 cmd/servers/main/main.go (wired behind FILE_MANAGEMENT_ENABLED)
 ../database-migration/{mysql,postgres}/V5__file_managements.sql
 .env.example

@@ -39,8 +39,8 @@ var (
 	ErrInvalidTransition = &Error{Status: http.StatusConflict, Code: "invalid_status_transition", Message: "this action is not allowed in the current status"}
 )
 
-// systemActorID is the activity log actor for writes made by the worker
-const systemActorID = 0
+// SystemActorID is the activity log actor for writes made by the worker
+const SystemActorID = 0
 
 type Service interface {
 	GetActions(ctx *gin.Context) []ActionInfo
@@ -65,6 +65,12 @@ type service struct {
 }
 
 func NewService(repo Repository, registry *Registry, publisher Publisher) Service {
+	return NewServiceWithUser(repo, registry, publisher, currentUserID)
+}
+
+// NewServiceWithUser is NewService with a custom user lookup instead of the session, for callers
+// without one (ex: the queue handler tests).
+func NewServiceWithUser(repo Repository, registry *Registry, publisher Publisher, currentUserID func(ctx *gin.Context) (uint64, error)) Service {
 	return service{
 		repo:          repo,
 		registry:      registry,
@@ -164,7 +170,7 @@ func (s service) create(ctx *gin.Context, userID uint64, input CreateFileManagem
 		CreatedBy: models.IDType(userID),
 	}
 
-	metas := buildMetas(0, MetaGroupInput, MetaTypeParams, params, userID)
+	metas := BuildMetas(0, MetaGroupInput, MetaTypeParams, params, userID)
 	if err := s.repo.Create(requestContext(ctx), &fileManagement, metas, userID); err != nil {
 		return nil, false, err
 	}
@@ -210,7 +216,7 @@ func (s service) findDuplicate(ctx *gin.Context, userID, storageID uint64, actio
 			return nil, err
 		}
 
-		if maps.Equal(metaValues(metas, MetaGroupInput, MetaTypeParams), params) {
+		if maps.Equal(MetaValues(metas, MetaGroupInput, MetaTypeParams), params) {
 			return &candidate, nil
 		}
 	}
@@ -227,13 +233,13 @@ func (s service) publish(ctx *gin.Context, fileManagement *models.FileManagement
 
 	log.Printf("file managements: failed to queue %d, err := %s", fileManagement.ID, publishErr.Error())
 
-	to, err := nextStatus(ctx, fileManagement.Status, EventFail)
+	to, err := NextStatus(ctx, fileManagement.Status, EventFail)
 	if err != nil {
 		return
 	}
 
 	now := time.Now()
-	metas := errorMetas(fileManagement.ID.Uint64(), MetaTypeQueuePublish, &ProcessError{
+	metas := ErrorMetas(fileManagement.ID.Uint64(), MetaTypeQueuePublish, &ProcessError{
 		Code:     "queue_publish_failed",
 		Message:  "failed to queue the file for processing, please retry",
 		Internal: publishErr.Error(),
@@ -328,7 +334,7 @@ func (s service) transition(ctx *gin.Context, fileManagementID uint64, event str
 		return nil, err
 	}
 
-	to, err := nextStatus(ctx, fileManagement.Status, event)
+	to, err := NextStatus(ctx, fileManagement.Status, event)
 	if err != nil {
 		return nil, transitionError(err)
 	}

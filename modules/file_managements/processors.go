@@ -47,16 +47,16 @@ type Job struct {
 	Params   map[string]string
 }
 
-// timeoutProvider is implemented by processors that need a different timeout than
+// TimeoutProvider is implemented by processors that need a different timeout than
 // FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS (ex: video transcoding).
-type timeoutProvider interface {
+type TimeoutProvider interface {
 	Timeout() time.Duration
 }
 
-// resultDiscarder is implemented by processors whose Result points at something they created
+// ResultDiscarder is implemented by processors whose Result points at something they created
 // (ex: a stored file). The worker calls Discard when the result could not be recorded, for
 // example because the job was cancelled while it ran.
-type resultDiscarder interface {
+type ResultDiscarder interface {
 	Discard(ctx context.Context, result *Result)
 }
 
@@ -373,6 +373,12 @@ func envInt(name string, fallback int) int {
 		return fallback
 	}
 	return value
+}
+
+// ProcessTimeout is FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS (default 300), the limit for processors
+// that don't implement TimeoutProvider.
+func ProcessTimeout() time.Duration {
+	return envDuration("FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS", 300*time.Second)
 }
 
 func envDuration(name string, fallback time.Duration) time.Duration {

@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -19,7 +17,6 @@ import (
 	"go-api/helpers/activitylog"
 	"go-api/modules/configs"
 	"go-api/modules/models"
-	"go-api/modules/storages"
 )
 
 const testUserID = 7
@@ -147,29 +144,6 @@ func newGinContext() *gin.Context {
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Request = httptest.NewRequest("GET", "/", nil)
 	return ctx
-}
-
-// newTestWorker opens a temp file with content instead of reading from storages.
-func newTestWorker(t *testing.T, repo Repository, registry *Registry, content string) *Worker {
-	t.Helper()
-
-	path := filepath.Join(t.TempDir(), "file.pdf")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	return &Worker{
-		repo:     repo,
-		registry: registry,
-		timeout:  time.Minute,
-		openFile: func(models.Storages) (*storages.StoredFile, error) {
-			file, err := os.Open(path)
-			if err != nil {
-				return nil, err
-			}
-			return &storages.StoredFile{File: file}, nil
-		},
-	}
 }
 
 func assertServiceError(t *testing.T, err error, code string) {

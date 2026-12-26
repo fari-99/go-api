@@ -28,7 +28,7 @@ func TestNextStatusAllowedTransitions(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		to, err := nextStatus(context.Background(), c.from, c.event)
+		to, err := NextStatus(context.Background(), c.from, c.event)
 		if err != nil || to != c.to {
 			t.Errorf("%d --%s--> got %d (%v), want %d", c.from, c.event, to, err, c.to)
 		}
@@ -50,14 +50,14 @@ func TestNextStatusRejectsInvalidEvents(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		_, err := nextStatus(context.Background(), c.from, c.event)
+		_, err := NextStatus(context.Background(), c.from, c.event)
 		var invalidEvent fsm.InvalidEventError
 		if !errors.As(err, &invalidEvent) {
 			t.Errorf("%d --%s--> err = %v, want InvalidEventError", c.from, c.event, err)
 		}
 	}
 
-	if _, err := nextStatus(context.Background(), 42, EventProcess); err == nil {
+	if _, err := NextStatus(context.Background(), 42, EventProcess); err == nil {
 		t.Error("unknown status should fail")
 	}
 }

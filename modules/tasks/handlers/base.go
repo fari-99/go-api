@@ -17,6 +17,7 @@ type BaseEventHandler struct {
 	Telegram         *tgbotapi.BotAPI
 	TwilioRestClient *twilio.RestClient
 	WhatsappClient   *whatsmeow.Client
+	FileManagement   *FileManagementWorker
 
 	CliContext context.Context
 	CliCommand *cli.Command
@@ -50,6 +51,11 @@ func (base *BaseEventHandler) SetTelegram(telegramBotAPI *tgbotapi.BotAPI) *Base
 
 func (base *BaseEventHandler) SetTwilio(twilioRestClient *twilio.RestClient) *BaseEventHandler {
 	base.TwilioRestClient = twilioRestClient
+	return base
+}
+
+func (base *BaseEventHandler) SetFileManagement(worker *FileManagementWorker) *BaseEventHandler {
+	base.FileManagement = worker
 	return base
 }
 

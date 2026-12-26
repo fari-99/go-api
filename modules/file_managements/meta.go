@@ -26,12 +26,12 @@ const (
 // visibleMetaGroups are returned as-is in the detail response
 var visibleMetaGroups = map[string]bool{MetaGroupInput: true, MetaGroupOutput: true}
 
-func attemptMetaType(attempt int) string {
+func AttemptMetaType(attempt int) string {
 	return fmt.Sprintf("attempt_%d", attempt)
 }
 
-// buildMetas turns values into meta rows of one group and type, sorted by key.
-func buildMetas(fileManagementID uint64, group, metaType string, values map[string]string, createdBy uint64) []models.FileManagementMeta {
+// BuildMetas turns values into meta rows of one group and type, sorted by key.
+func BuildMetas(fileManagementID uint64, group, metaType string, values map[string]string, createdBy uint64) []models.FileManagementMeta {
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
@@ -53,7 +53,7 @@ func buildMetas(fileManagementID uint64, group, metaType string, values map[stri
 	return metas
 }
 
-func errorMetas(fileManagementID uint64, metaType string, processErr *ProcessError) []models.FileManagementMeta {
+func ErrorMetas(fileManagementID uint64, metaType string, processErr *ProcessError) []models.FileManagementMeta {
 	values := map[string]string{
 		metaKeyErrorCode:    processErr.Code,
 		metaKeyErrorMessage: processErr.Message,
@@ -62,7 +62,7 @@ func errorMetas(fileManagementID uint64, metaType string, processErr *ProcessErr
 		values[metaKeyErrorInternal] = processErr.Internal
 	}
 
-	return buildMetas(fileManagementID, MetaGroupError, metaType, values, systemActorID)
+	return BuildMetas(fileManagementID, MetaGroupError, metaType, values, SystemActorID)
 }
 
 // groupVisibleMetas builds group -> type -> key -> value for the groups users may see.
@@ -85,7 +85,7 @@ func groupVisibleMetas(metas []models.FileManagementMeta) map[string]map[string]
 	return grouped
 }
 
-func metaValues(metas []models.FileManagementMeta, group, metaType string) map[string]string {
+func MetaValues(metas []models.FileManagementMeta, group, metaType string) map[string]string {
 	values := map[string]string{}
 	for _, meta := range metas {
 		if meta.Group == group && meta.Type == metaType {
@@ -113,6 +113,6 @@ func latestError(metas []models.FileManagementMeta) *ErrorInfo {
 		return nil
 	}
 
-	values := metaValues(metas, MetaGroupError, latestType)
+	values := MetaValues(metas, MetaGroupError, latestType)
 	return &ErrorInfo{Code: values[metaKeyErrorCode], Message: values[metaKeyErrorMessage]}
 }
