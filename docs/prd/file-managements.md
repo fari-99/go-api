@@ -361,9 +361,10 @@ Response is **201**.
 
 ### 5.8 Configuration (env)
 
+The module is always on. The API opens its RabbitMQ publisher at startup and waits until the broker is reachable.
+
 | Env | Default | Meaning |
 |---|---|---|
-| `FILE_MANAGEMENT_ENABLED` | `false` | Feature flag. When off, routes are not registered and no RabbitMQ publisher is opened. |
 | `FILE_MANAGEMENT_MAX_ACTIVE_PER_USER` | `5` | Cap on new + on_progress jobs per user. |
 | `FILE_MANAGEMENT_PROCESS_TIMEOUT_SECONDS` | `300` | Per-job processing timeout. |
 | `FILE_MANAGEMENT_PDF_SUMMARY_ENDPOINT` | `/pdf/summary` | Third-party path for `pdf_summary`. |
@@ -397,7 +398,7 @@ constant/constants.go, constant/constant_models/file_managements.go,
 constant/queue_name.go, constant/event_name.go
 tasks/file_management_commands.go (+ registered in base.go)
 tasks/handlers/file_managements.go (queue handler)
-cmd/servers/main/main.go (wired behind FILE_MANAGEMENT_ENABLED)
+cmd/servers/main/main.go (wiring)
 ../database-migration/{mysql,postgres}/V5__file_managements.sql
 .env.example
 ```
@@ -463,7 +464,7 @@ cmd/servers/main/main.go (wired behind FILE_MANAGEMENT_ENABLED)
 2. `pkg/file_processor_helper` client template.
 3. Module: FSM, repository, service, controller, registrator, processors.
 4. Worker command.
-5. RBAC policies, `.env.example`, Swagger, then enable `FILE_MANAGEMENT_ENABLED` per environment.
+5. RBAC policies, `.env.example`, Swagger.
 
 ## 12. Implementation Status (2026-10-13)
 
@@ -478,7 +479,7 @@ All milestones in §11 are implemented, except RBAC policy rows and regenerating
 | Module | `modules/file_managements/` |
 | Worker command | `tasks/file_management_commands.go` (`go run cmd/tasks/commands.go handler-file-management-event`) |
 | Storage access for the worker | `storages.OpenStoredFile` (`modules/storages/service.go`) |
-| Wiring | `cmd/servers/main/main.go`, behind `FILE_MANAGEMENT_ENABLED` |
+| Wiring | `cmd/servers/main/main.go` |
 | Tests | `pkg/file_processor_helper/client_test.go`, `modules/file_managements/*_test.go` (sqlite with activity-log callbacks, passes with `-race`) |
 
 Notes / deviations:

@@ -110,19 +110,15 @@ func main() {
 		ws_auth.NewRegistrator(app.Group(""), wsAuth, authorized)
 	}
 
-	// File managements are opt-in (FILE_MANAGEMENT_ENABLED); when off, no queue publisher is opened.
-	// When on, uploads queue media_transcode for audio/video (if that action is enabled).
-	var uploadHooks []storages.UploadHook
-	if file_managements.Enabled() {
-		fileManagementRepo := file_managements.NewRepository(di)
-		fileManagementService := file_managements.NewService(fileManagementRepo,
-			file_managements.RegistryFromEnv(fileManagementRepo), file_managements.NewRabbitPublisher())
-		file_managements.NewRegistrator(app.Group(""), fileManagementService, authorized)
-		uploadHooks = append(uploadHooks, fileManagementService.QueueUploaded)
-	}
+	// NewRabbitPublisher blocks until RabbitMQ is reachable, so the API needs the broker to start.
+	fileManagementRepo := file_managements.NewRepository(di)
+	fileManagementService := file_managements.NewService(fileManagementRepo,
+		file_managements.RegistryFromEnv(fileManagementRepo), file_managements.NewRabbitPublisher())
+	file_managements.NewRegistrator(app.Group(""), fileManagementService, authorized)
 
+	// uploads queue media_transcode for audio/video (if that action is enabled)
 	storages.NewRegistrator(app.Group(""),
-		storages.NewService(storages.NewRepository(di), uploadHooks...),
+		storages.NewService(storages.NewRepository(di), fileManagementService.QueueUploaded),
 		authorized, wsAuth)
 
 	notifications.NewRegistrator(app.Group(""),
